@@ -93,8 +93,9 @@ jobs:
         run: |
           set -euo pipefail
           APK="android-app/app/build/outputs/apk/debug/app-debug.apk"
+          MODEL="fa_en-rezahedayatfar-ibrahimwalk-medium.onnx"
           test -s "$APK"
-          unzip -l "$APK" | grep -F "assets/models/reza-ibrahim/fa_en-rezahedayatfar-ibrahimwalk-medium.onnx"
+          unzip -l "$APK" | grep -F "assets/models/reza-ibrahim/$MODEL"
           unzip -l "$APK" | grep -F "assets/models/reza-ibrahim/fa_en-rezahedayatfar-ibrahimwalk-medium.onnx.json"
           unzip -l "$APK" | grep -F "assets/models/reza-ibrahim/tokens.txt"
           unzip -p "$APK" "assets/models/reza-ibrahim/$MODEL.json" > /tmp/voice.json
@@ -102,6 +103,7 @@ jobs:
           import json
           from pathlib import Path
           data = json.loads(Path("/tmp/voice.json").read_text(encoding="utf-8"))
+          assert data.get("language") == "Persian,English"
           assert data.get("num_symbols", 0) > 100
           assert len(data.get("phoneme_id_map", {})) > 100
           assert data.get("audio", {}).get("sample_rate") == 22050
