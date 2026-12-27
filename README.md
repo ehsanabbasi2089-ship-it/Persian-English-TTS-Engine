@@ -1,23 +1,22 @@
 # Persian-English Unified Piper TTS
 
-A Python text-to-speech project built around **Piper**. It automatically detects Persian and English text, sends each language segment to its configured Piper voice model, and joins the generated audio into one WAV file.
+A Persian-English text-to-speech project built around **Piper**, designed to use one consistent bilingual speaker identity for both languages. It automatically detects Persian and English text and routes each segment to the corresponding language model trained for the same speaker, Reza Ibrahim.
 
 ## How it works
 
 - Piper is the speech synthesis engine; eSpeak NG is not the primary engine.
 - Persian and English segments are detected automatically, including mixed-language sentences.
-- A Persian Piper model handles Persian segments and an English Piper model handles English segments.
+- Persian and English use the paired **Reza Ibrahim** Piper models, trained from the same speaker/dataset, so the voice identity stays consistent across languages.
 - The resulting WAV segments are joined into one output file.
 - The caller can choose the fallback language for digits, punctuation, and other characters that do not identify a script.
 
-**Voice identity note:** using Piper for both languages does not automatically make two separate language models sound like the same speaker. The voice character depends on the selected models. A truly consistent bilingual speaker requires a Piper-compatible multilingual model trained for both Persian and English, if one is available and licensed for use. The current two-model setup provides unified operation, not a guarantee of identical vocal identity.
+**One-voice design:** the Persian and English acoustic models are separate files because Piper's published voices are language-specific, but both files are the paired Reza Ibrahim speaker models. The Android app exposes one bilingual voice identity and downloads both language files with one button. This is one selectable voice, not two different speakers.
 
 ## Requirements
 
 - Python 3.10+
 - Piper executable available on PATH
-- One Persian Piper ONNX model and its matching JSON config
-- One English Piper ONNX model and its matching JSON config
+- The paired Reza Ibrahim Persian and English Piper ONNX models and their matching JSON configs (same speaker identity).
 
 Install the project:
 
@@ -81,3 +80,8 @@ The debug APK is written to `android-app/app/build/outputs/apk/debug/app-debug.a
 4. In TalkBack, choose the system preferred TTS engine and test both languages.
 
 The first Android implementation is an integration baseline. It still needs a successful device/build test and listening checks for pronunciation, mixed-script punctuation, stop behavior, and speed on the target phone before it should be considered release-ready.
+
+
+### Single bilingual voice
+
+The Android app uses the paired **Reza Ibrahim** Persian and English models. The model cards identify the same speaker and dataset for `fa_IR` and `en_US`, with 22,050 Hz audio. The app exposes one bilingual voice identity and a single download action for both model files. Sources: [Persian model card](https://huggingface.co/rhasspy/piper-voices/tree/main/fa/fa_IR/reza_ibrahim/medium), [English model card](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/reza_ibrahim/medium).
