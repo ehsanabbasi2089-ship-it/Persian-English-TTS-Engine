@@ -7,42 +7,46 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.TextToSpeechService
 import android.speech.tts.Voice
 import java.util.Locale
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 class PersianEnglishTtsService : TextToSpeechService() {
-    private val stopped = AtomicBoolean(false)
+    // Every new request and every stop invalidates callbacks from older requests.
+    private val synthesisGeneration = AtomicLong(0L)
 
     override fun onIsLanguageAvailable(lang: String?, country: String?, variant: String?): Int {
         return when (lang?.lowercase(Locale.ROOT)) {
-            "fa", "fas", "per" -> TextToSpeech.LANG_AVAILABLE
-            "en", "eng" -> TextToSpeech.LANG_AVAILABLE
+            "fa", "fas", "per", "en", "eng" -> TextToSpeech.LANG_AVAILABLE
             else -> TextToSpeech.LANG_NOT_SUPPORTED
         }
     }
 
-    override fun onLoadLanguage(lang: String?, country: String?, variant: String?): Int {
-        return onIsLanguageAvailable(lang, country, variant)
-    }
+    override fun onLoadLanguage(lang: String?, country: String?, variant: String?): Int =
+        onIsLanguageAvailable(lang, country, variant)
 
     override fun onGetLanguage(): Array<String> = arrayOf("fa", "IR", "")
 
-    // One bilingual speaker identity is exposed to Android for both languages.
+    // One selectable voice identity is shared by the Persian and English models.
     override fun onGetVoices(): List<Voice> = listOf(
-        Voice("reza-ibrahim-bilingual", Locale.forLanguageTag("fa-IR"),
-            Voice.QUALITY_HIGH, Voice.LATENCY_NORMAL, false, emptySet())
+        Voice(
+            "reza-ibrahim-bilingual",
+            Locale.forLanguageTag("fa-IR"),
+            Voice.QUALITY_NORMAL,
+            Voice.LATENCY_NORMAL,
+            false,
+            emptySet()
+        )
     )
 
     override fun onIsValidVoiceName(voiceName: String?): Int =
-        if (voiceName == "reza-ibrahim-bilingual") {
-            TextToSpeech.SUCCESS
-        } else {
-            TextToSpeech.ERROR
-        }
+        if (voiceName == "reza-ibrahim-bilingual") TextToSpeech.SUCCESS
+        else TextToSpeech.ERROR
 
     override fun onLoadVoice(voiceName: String?): Int =
         if (onIsValidVoiceName(voiceName) == TextToSpeech.SUCCESS) {
             TextToSpeech.SUCCESS
-        } else TextToSpeech.ERROR
+        } else {
+            TextToSpeech.ERROR
+        }
 
     override fun onGetDefaultVoiceNameFor(
         lang: String?, country: String?, variant: String?
@@ -52,12 +56,19 @@ class PersianEnglishTtsService : TextToSpeechService() {
     }
 
     override fun onStop() {
-        stopped.set(true)
+        synthesisGeneration.incrementAndGet()
+    }
+
+    override fun onDestroy() {
+        synthesisGeneration.incrementAndGet()
+        PiperRuntime.release()
+        super.onDestroy()
     }
 
     override fun onSynthesizeText(request: SynthesisRequest?, callback: SynthesisCallback?) {
         if (request == null || callback == null) return
-        stopped.set(false)
+        val requestGeneration = synthesisGeneration.incrementAndGet()
+        fun isCancelled(): Boolean = synthesisGeneration.get() != requestGeneration
 
         val input = request.charSequenceText?.toString().orEmpty()
         if (input.isBlank()) {
@@ -68,7 +79,6 @@ class PersianEnglishTtsService : TextToSpeechService() {
 
         try {
             val defaultLanguage = if (
-                request.voiceName == "en-US" ||
                 request.language.equals("en", true) ||
                 request.language.equals("eng", true)
             ) "en" else "fa"
@@ -76,29 +86,36 @@ class PersianEnglishTtsService : TextToSpeechService() {
             val runs = splitByScript(input, defaultLanguage)
             callback.start(22050, AudioFormat.ENCODING_PCM_16BIT, 1)
 
-            val rate = (request.speechRate.takeIf { it > 0 } ?: 100) / 100f
+            val requestedRate = request.speechRate.takeIf { it > 0 } ?: 100
+            val rate = (requestedRate / 100f).coerceIn(0.5f, 2.0f)
             for ((language, segment) in runs) {
-                if (stopped.get()) break
+                if (isCancelled()) {
+                    callback.error()
+                    return
+                }
                 if (segment.isBlank()) continue
+
                 PiperRuntime.generate(
                     applicationContext,
                     segment,
                     language,
-                    rate.coerceIn(0.5f, 2.0f)
+                    rate
                 ) { samples ->
-                    if (stopped.get()) return@generate 0
+                    if (isCancelled()) return@generate 0
                     val bytes = toPcm16(samples)
+                    val maxChunkSize = callback.maxBufferSize.coerceAtLeast(2)
                     var offset = 0
-                    while (offset < bytes.size && !stopped.get()) {
-                        val count = minOf(callback.maxBufferSize, bytes.size - offset)
+                    while (offset < bytes.size && !isCancelled()) {
+                        val count = minOf(maxChunkSize, bytes.size - offset)
                         val result = callback.audioAvailable(bytes, offset, count)
                         if (result != TextToSpeech.SUCCESS) return@generate 0
                         offset += count
                     }
-                    if (stopped.get()) 0 else 1
+                    if (isCancelled()) 0 else 1
                 }
             }
-            if (stopped.get()) callback.error() else callback.done()
+
+            if (isCancelled()) callback.error() else callback.done()
         } catch (_: Throwable) {
             callback.error()
         }
@@ -106,17 +123,23 @@ class PersianEnglishTtsService : TextToSpeechService() {
 
     private fun splitByScript(text: String, fallback: String): List<Pair<String, String>> {
         val result = mutableListOf<Pair<String, String>>()
-        val regex = Regex("[\\u0600-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF]+|[^\\u0600-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF]+")
-        for (match in regex.findAll(text)) {
+        val arabicScript = Regex(
+            "[\\u0600-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF]+|[^\\u0600-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF]+"
+        )
+        for (match in arabicScript.findAll(text)) {
             val part = match.value
             val language = when {
-                part.any { it.code in 0x0600..0x06FF || it.code in 0x0750..0x077F || it.code in 0x08A0..0x08FF } -> "fa"
+                part.any {
+                    it.code in 0x0600..0x06FF ||
+                        it.code in 0x0750..0x077F ||
+                        it.code in 0x08A0..0x08FF
+                } -> "fa"
                 part.any { it in 'A'..'Z' || it in 'a'..'z' } -> "en"
                 else -> fallback
             }
-            if (result.isNotEmpty() && result.last().first == language) {
-                val last = result.removeAt(result.lastIndex)
-                result.add(language to (last.second + part))
+            if (result.lastOrNull()?.first == language) {
+                val previous = result.removeAt(result.lastIndex)
+                result.add(language to (previous.second + part))
             } else {
                 result.add(language to part)
             }
