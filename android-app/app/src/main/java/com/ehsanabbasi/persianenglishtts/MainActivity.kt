@@ -4,17 +4,26 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
+import android.content.Context
+import android.text.InputType
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import java.util.Locale
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private lateinit var status: TextView
+    private lateinit var textInput: EditText
+    private var speech: TextToSpeech? = null
+    @Volatile private var speechReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -22,7 +31,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(32, 32, 32, 32)
-            contentDescription = "تنظیم موتور گفتار فارسی و انگلیسی"
+            contentDescription = "تنظیم و آزمایش موتور گفتار فارسی و انگلیسی"
         }
         val title = TextView(this).apply {
             text = "موتور گفتار فارسی و انگلیسی"
@@ -37,17 +46,84 @@ class MainActivity : Activity() {
             contentDescription = text
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
+        val inputLabel = TextView(this).apply {
+            text = "متن برای تبدیل به گفتار"
+            textSize = 17f
+            contentDescription = text
+        }
+        textInput = EditText(this).apply {
+            hint = "متن فارسی و انگلیسی را اینجا وارد کن"
+            minLines = 3
+            maxLines = 6
+            gravity = Gravity.TOP or Gravity.START
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            contentDescription = "متن فارسی و انگلیسی برای خواندن"
+        }
+
         layout.addView(title, matchWrap())
         layout.addView(status, matchWrap())
+        layout.addView(inputLabel, matchWrap())
+        layout.addView(textInput, matchWrap())
+        layout.addView(actionButton("خواندن متن آزمایشی") { readSample() }, matchWrap())
         layout.addView(actionButton("دریافت صدای واحد فارسی و انگلیسی") { downloadBoth() }, matchWrap())
         layout.addView(actionButton("باز کردن تنظیمات اندروید") {
             startActivity(Intent(Settings.ACTION_SETTINGS))
         }, matchWrap())
         layout.addView(actionButton("راهنمای تنظیم موتور") {
-            status.text = "پس از دریافت مدل، در تنظیمات اندروید وارد بخش مدیریت عمومی، تبدیل نوشتار به گفتار شو و «موتور گفتار فارسی و انگلیسی» را انتخاب کن. نام مسیر ممکن است در نسخه‌های مختلف سامسونگ کمی متفاوت باشد. یک مدل و یک گوینده برای هر دو زبان استفاده می‌شود."
-            status.contentDescription = status.text
+            updateStatus("پس از دریافت مدل، در تنظیمات اندروید وارد بخش مدیریت عمومی، تبدیل نوشتار به گفتار شو و «موتور گفتار فارسی و انگلیسی» را انتخاب کن. نام مسیر ممکن است در نسخه‌های مختلف سامسونگ کمی متفاوت باشد. یک مدل و یک گوینده برای هر دو زبان استفاده می‌شود.")
         }, matchWrap())
         setContentView(layout)
+        initializeSpeech()
+    }
+
+    private fun initializeSpeech() {
+        speech = TextToSpeech(this, TextToSpeech.OnInitListener { result ->
+            runOnUiThread {
+                speechReady = result == TextToSpeech.SUCCESS
+                if (speechReady) {
+                    speech?.language = Locale.forLanguageTag("fa-IR")
+                    updateStatus(modelStatus() + "\nموتور آزمایشی آماده است.")
+                } else {
+                    updateStatus("موتور آزمایشی هنوز آماده نیست. پس از نصب مدل دوباره تلاش کن.")
+                }
+            }
+        }, packageName)
+    }
+
+    private fun readSample() {
+        val value = textInput.text?.toString()?.trim().orEmpty()
+        if (value.isEmpty()) {
+            updateStatus("ابتدا متن فارسی یا انگلیسی را وارد کن.")
+            return
+        }
+        if (!PiperModelManager.isInstalled(this, "fa")) {
+            updateStatus("ابتدا صدای واحد فارسی و انگلیسی را دریافت کن.")
+            return
+        }
+        val engine = speech
+        if (!speechReady || engine == null) {
+            updateStatus("موتور گفتار در حال آماده‌سازی است. کمی بعد دوباره تلاش کن.")
+            return
+        }
+        val languageResult = engine.setLanguage(Locale.forLanguageTag("fa-IR"))
+        if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+            languageResult == TextToSpeech.LANG_NOT_SUPPORTED
+        ) {
+            updateStatus("موتور فارسی در دسترس نیست.")
+            return
+        }
+        engine.setSpeechRate(1.0f)
+        val result = engine.speak(value, TextToSpeech.QUEUE_FLUSH, null, "avakhan-preview")
+        if (result == TextToSpeech.ERROR) {
+            updateStatus("خواندن متن شروع نشد. موتور را در تنظیمات تبدیل نوشتار به گفتار انتخاب کن.")
+        } else {
+            updateStatus("متن برای خواندن ارسال شد:\n" + value)
+        }
+    }
+
+    private fun updateStatus(message: String) {
+        status.text = message
+        status.contentDescription = message
     }
 
     private fun actionButton(label: String, action: () -> Unit) =
@@ -64,24 +140,16 @@ class MainActivity : Activity() {
     ).apply { bottomMargin = 18 }
 
     private fun downloadBoth() {
-        status.text = "دریافت مدل واحد فارسی و انگلیسی شروع شد. لطفاً تا پایان دریافت صبر کن."
-        status.contentDescription = status.text
+        updateStatus("دریافت مدل واحد فارسی و انگلیسی شروع شد. لطفاً تا پایان دریافت صبر کن.")
         worker.execute {
             try {
                 PiperModelManager.install(this, "fa") { message ->
-                    runOnUiThread {
-                        status.text = message
-                        status.contentDescription = message
-                    }
+                    runOnUiThread { updateStatus(message) }
                 }
-                runOnUiThread {
-                    status.text = modelStatus()
-                    status.contentDescription = status.text
-                }
+                runOnUiThread { updateStatus(modelStatus()) }
             } catch (error: Throwable) {
                 runOnUiThread {
-                    status.text = "خطا در دریافت مدل: " + (error.message ?: "نامشخص")
-                    status.contentDescription = status.text
+                    updateStatus("خطا در دریافت مدل: " + (error.message ?: "نامشخص"))
                 }
             }
         }
@@ -90,10 +158,12 @@ class MainActivity : Activity() {
     private fun modelStatus(): String {
         val installed = PiperModelManager.isInstalled(this, "fa")
         val state = if (installed) "آماده" else "دریافت نشده"
-        return "وضعیت صدای واحد رضا ابراهیم\nفارسی و انگلیسی: $state"
+        return "وضعیت صدای واحد رضا ابراهیم\nفارسی و انگلیسی: " + state
     }
 
     override fun onDestroy() {
+        speech?.stop()
+        speech?.shutdown()
         worker.shutdown()
         super.onDestroy()
     }
