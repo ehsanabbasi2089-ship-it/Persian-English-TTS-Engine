@@ -12,7 +12,7 @@ object PiperModelManager {
     private const val RELEASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/"
     private val models = mapOf(
         "fa" to "vits-piper-fa_IR-gyro-medium.tar.bz2",
-        "en" to "vits-piper-en_US-amy-medium.tar.bz2"
+        "en" to "vits-piper-en_US-amy-low.tar.bz2"
     )
 
     fun isInstalled(context: Context, language: String): Boolean =
@@ -70,7 +70,16 @@ object PiperModelManager {
                         out.mkdirs()
                     } else {
                         out.parentFile?.mkdirs()
-                        out.outputStream().use { output -> tar.copyTo(output) }
+                        out.outputStream().use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            var remaining = entry.size
+                            while (remaining > 0) {
+                                val count = tar.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                                check(count > 0) { "Unexpected end of model archive" }
+                                output.write(buffer, 0, count)
+                                remaining -= count
+                            }
+                        }
                     }
                     entry = tar.nextTarEntry
                 }
