@@ -57,3 +57,27 @@ The current Python package is a prototype for language routing and WAV synthesis
 ## Licensing
 
 Check Piper's license, each voice model's license, and attribution requirements before redistributing models or an Android build. Project code and voice models may have different licenses.
+
+
+## Android system TTS app
+
+An Android app module is now provided in `android-app/`. It registers a real Android `TextToSpeechService`, exposes Persian (fa-IR) and English (en-US) voices, downloads Piper model packages, and routes mixed Persian/Latin text by script. It uses sherpa-onnx for on-device ONNX inference and Piper phonemization.
+
+### Build
+
+Use Android Studio with JDK 17, Android SDK 35, and Gradle 8.7 or newer. Open the `android-app` directory as the project, or run:
+
+```bash
+gradle -p android-app :app:assembleDebug
+```
+
+The debug APK is written to `android-app/app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions also builds this APK and uploads it as an artifact when the Android module changes.
+
+### Install and select
+
+1. Install the APK.
+2. Open it and download the Persian and English voice models. The downloads are large and require an internet connection; synthesis itself runs locally after download.
+3. Open Android Text-to-Speech settings and select **موتور گفتار فارسی و انگلیسی** as the preferred engine.
+4. In TalkBack, choose the system preferred TTS engine and test both languages.
+
+The first Android implementation is an integration baseline. It still needs a successful device/build test and listening checks for pronunciation, mixed-script punctuation, stop behavior, and speed on the target phone before it should be considered release-ready.
