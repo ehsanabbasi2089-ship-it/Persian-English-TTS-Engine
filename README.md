@@ -1,42 +1,51 @@
-# Persian-English TTS Engine
+# Persian-English Unified TTS Engine
 
-A Persian/English text-to-speech core using Piper for local neural voice synthesis.
+A compact Persian/English text-to-speech project inspired by eSpeak NG's multilingual workflow.
 
-## Current scope
+## Main goal
 
-- Persian (fa) and English (en) voice selection.
-- Conservative Persian normalization for common Arabic/Persian letter variants.
-- Piper command-line integration with model/config validation.
-- WAV output and automated text-normalization tests.
+One selectable voice profile reads Persian and English in the same passage. The engine detects Persian and Latin script runs, applies the correct language pronunciation rules, and joins the resulting audio into one WAV file. The same eSpeak voice-variant setting is applied to both languages.
 
-Voice model files are not included. A working installation needs two compatible Piper ONNX voice models and their matching ONNX JSON configuration files. Pronunciation quality depends on the selected models; text normalization alone cannot guarantee perfect pronunciation.
+**Important voice limitation:** eSpeak NG uses formant synthesis. Applying the same variant to Persian and English gives one consistent voice-profile setting, but does not guarantee perfectly identical speaker identity or natural human-like speech across both languages.
+
+## Current implementation
+
+- Persian/English mixed-script detection.
+- Automatic splitting and language routing.
+- One shared voice-variant setting for both language runs.
+- WAV synthesis and joining.
+- Persian character normalization.
+- Unit tests for language routing and normalization.
 
 ## Install
 
-Python 3.10+ is required.
+Install eSpeak NG on the host system, then:
 
-    python -m pip install -e ".[piper,dev]"
+    python -m pip install -e ".[dev]"
     pytest
 
-## Run
+The executable must be available as `espeak-ng` on PATH.
 
-    petts --language fa --text "سلام، حال شما چطور است؟" --fa-model models/fa.onnx --en-model models/en.onnx --output output/fa.wav
+## Run from Python
 
-    petts --language en --text "Hello, how are you?" --fa-model models/fa.onnx --en-model models/en.onnx --output output/en.wav
+    from petts.espeak_engine import ESpeakUnifiedEngine
 
-Each model must have its matching config beside it, for example fa.onnx.json.
+    engine = ESpeakUnifiedEngine(variant="m3")
+    engine.synthesize("سلام! Hello, how are you؟", "output.wav", fallback="fa")
+
+The variant is optional and shared across both languages. The fallback controls text containing only digits or punctuation.
 
 ## Architecture
 
-- src/petts/normalizer.py: language-specific text cleanup.
-- src/petts/engine.py: validates assets and invokes Piper without shell interpolation.
-- src/petts/cli.py: command-line interface.
-- tests/: tests that do not require downloaded voice models.
+- `src/petts/language_router.py`: detects and splits Persian/English runs.
+- `src/petts/espeak_engine.py`: applies one voice profile and produces a continuous WAV.
+- `src/petts/normalizer.py`: conservative text cleanup.
+- `tests/`: automated tests.
 
 ## Android roadmap
 
-This repository is the reusable synthesis core, not an Android APK yet. The next stage is to package a compatible inference runtime for Android, add model management and an accessible Android interface, then build and test an APK on Android CI. Desktop Piper binaries cannot simply be bundled into an Android app.
+This is not an APK yet. The Android stage must compile or package the eSpeak NG native library for Android, connect it to Android's TextToSpeech service interface, and test mixed-language reading with TalkBack. Desktop executables cannot be copied directly into an Android APK.
 
 ## Licensing
 
-This project's code is MIT licensed. Piper and voice models have separate licenses; check each model's license before redistribution.
+Check eSpeak NG's license and attribution requirements before distributing a bundled Android build. Project code and dependencies may have separate licenses.
