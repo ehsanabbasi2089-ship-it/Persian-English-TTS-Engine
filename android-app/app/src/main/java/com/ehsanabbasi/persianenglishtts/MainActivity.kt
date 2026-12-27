@@ -36,13 +36,12 @@ class MainActivity : Activity() {
         }
         layout.addView(title, matchWrap())
         layout.addView(status, matchWrap())
-        layout.addView(actionButton("دریافت صدای فارسی") { download("fa") }, matchWrap())
-        layout.addView(actionButton("دریافت صدای انگلیسی") { download("en") }, matchWrap())
+        layout.addView(actionButton("دریافت صدای واحد فارسی و انگلیسی") { downloadBoth() }, matchWrap())
         layout.addView(actionButton("باز کردن تنظیمات خروجی تبدیل نوشتار به گفتار") {
             startActivity(Intent(Settings.ACTION_TEXT_TO_SPEECH_SETTINGS))
         }, matchWrap())
         layout.addView(actionButton("راهنمای تنظیم موتور") {
-            status.text = "پس از نصب هر دو مدل، وارد تنظیمات دسترس‌پذیری و بخش خروجی تبدیل نوشتار به گفتار شو؛ سپس «موتور گفتار فارسی و انگلیسی» را انتخاب کن."
+            status.text = "پس از دریافت صدای واحد، وارد تنظیمات خروجی تبدیل نوشتار به گفتار شو و «موتور گفتار فارسی و انگلیسی» را انتخاب کن. این موتور برای هر دو زبان از صدای رضا ابراهیم استفاده می‌کند."
         }, matchWrap())
         setContentView(layout)
     }
@@ -60,17 +59,20 @@ class MainActivity : Activity() {
         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
     ).apply { bottomMargin = 18 }
 
-    private fun download(language: String) {
-        status.text = "دریافت مدل شروع شد. لطفاً تا پایان عملیات صبر کن."
+    private fun downloadBoth() {
+        status.text = "دریافت صدای واحد فارسی و انگلیسی شروع شد. لطفاً تا پایان هر دو دریافت صبر کن."
         worker.execute {
             try {
-                PiperModelManager.install(this, language) { message ->
-                    runOnUiThread { status.text = message }
+                PiperModelManager.install(this, "fa") { message ->
+                    runOnUiThread { status.text = "بخش فارسی صدای واحد: $message" }
+                }
+                PiperModelManager.install(this, "en") { message ->
+                    runOnUiThread { status.text = "بخش انگلیسی همان صدا: $message" }
                 }
                 runOnUiThread { status.text = modelStatus() }
             } catch (error: Throwable) {
                 runOnUiThread {
-                    status.text = "خطا در دریافت مدل: ${error.message ?: "نامشخص"}"
+                    status.text = "خطا در دریافت صدای واحد: ${error.message ?: "نامشخص"}"
                 }
             }
         }
@@ -79,7 +81,7 @@ class MainActivity : Activity() {
     private fun modelStatus(): String {
         val fa = if (PiperModelManager.isInstalled(this, "fa")) "آماده" else "دریافت نشده"
         val en = if (PiperModelManager.isInstalled(this, "en")) "آماده" else "دریافت نشده"
-        return "وضعیت مدل‌ها\nفارسی: $fa\nانگلیسی: $en"
+        return "وضعیت صدای واحد رضا ابراهیم\nبخش فارسی: $fa\nبخش انگلیسی: $en"
     }
 
     override fun onDestroy() {
