@@ -17,6 +17,20 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Download bundled bilingual Piper voice
+        run: |
+          set -euo pipefail
+          MODEL="fa_en-rezahedayatfar-ibrahimwalk-medium.onnx"
+          BASE="https://huggingface.co/rhasspy/piper-voices/resolve/8fe4400ed5491c9af2717f5814a6b1867b3b2a45/fa/fa_IR/reza-and-ibrahim"
+          ASSETS="android-app/app/src/main/assets/models/reza-ibrahim"
+          mkdir -p "$ASSETS"
+          curl --fail --location --retry 3 --retry-delay 2 "$BASE/$MODEL" -o "$ASSETS/$MODEL"
+          curl --fail --location --retry 3 --retry-delay 2 "$BASE/$MODEL.json" -o "$ASSETS/$MODEL.json"
+          echo "99f0c31464a2120831ca87d079e10a9a2b3e426cc1ee662d80ff9042df15cd3c  $ASSETS/$MODEL" | sha256sum --check -
+          test "$(stat -c%s "$ASSETS/$MODEL")" -gt 50000000
+          grep -q '"phoneme_id_map"' "$ASSETS/$MODEL.json"
+          grep -q '"num_symbols"' "$ASSETS/$MODEL.json"
+          ls -lh "$ASSETS"
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -36,11 +50,13 @@ jobs:
           gradle-version: "8.10.2"
       - name: Build debug APK
         run: gradle -p android-app :app:assembleDebug --no-daemon
-      - name: Verify APK and checksum
+      - name: Verify APK contains the bilingual voice
         run: |
           set -euo pipefail
           APK="android-app/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
+          unzip -l "$APK" | grep -F "assets/models/reza-ibrahim/fa_en-rezahedayatfar-ibrahimwalk-medium.onnx"
+          unzip -l "$APK" | grep -F "assets/models/reza-ibrahim/fa_en-rezahedayatfar-ibrahimwalk-medium.onnx.json"
           mkdir -p output
           cp "$APK" output/Avakhan-TTS-debug.apk
           sha256sum output/Avakhan-TTS-debug.apk | tee output/SHA256SUMS.txt
