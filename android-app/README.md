@@ -19,6 +19,6 @@ It builds an installable debug APK for Android using the repository's native And
 
 ## Current limitations
 
-- The model is downloaded once from the pinned upstream source; synthesis is offline after installation.
+- The model is bundled inside the APK from a pinned upstream source and copied to app-private storage on first launch; synthesis is offline.
 - Mixed-script segmentation and native TextToSpeechService integration are implemented in the Android source.
 - Hardware testing with TalkBack and Samsung devices is still required before describing this build as production-ready.
