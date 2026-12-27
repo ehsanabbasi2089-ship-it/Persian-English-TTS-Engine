@@ -7,9 +7,13 @@ on:
       - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -18,14 +22,31 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          yes | sdkmanager --licenses >/dev/null
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
       - name: Build debug APK
-        run: gradle -p android-app :app:assembleDebug
+        run: gradle -p android-app :app:assembleDebug --no-daemon
+      - name: Verify APK and checksum
+        run: |
+          set -euo pipefail
+          APK="android-app/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          mkdir -p output
+          cp "$APK" output/Avakhan-TTS-debug.apk
+          sha256sum output/Avakhan-TTS-debug.apk | tee output/SHA256SUMS.txt
+          ls -lh output
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Persian-English-TTS-debug
-          path: android-app/app/build/outputs/apk/debug/app-debug.apk
+          name: Avakhan-TTS-debug
+          path: output/*
+          if-no-files-found: error
+          retention-days: 14
