@@ -13,11 +13,11 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Download bundled bilingual Piper voice
+      - name: Download and convert bilingual Piper voice for sherpa-onnx
         run: |
           set -euo pipefail
           MODEL="fa_en-rezahedayatfar-ibrahimwalk-medium.onnx"
@@ -28,8 +28,41 @@ jobs:
           curl --fail --location --retry 3 --retry-delay 2 "$BASE/$MODEL.json" -o "$ASSETS/$MODEL.json"
           echo "99f0c31464a2120831ca87d079e10a9a2b3e426cc1ee662d80ff9042df15cd3c  $ASSETS/$MODEL" | sha256sum --check -
           test "$(stat -c%s "$ASSETS/$MODEL")" -gt 50000000
-          grep -q '"phoneme_id_map"' "$ASSETS/$MODEL.json"
-          grep -q '"num_symbols"' "$ASSETS/$MODEL.json"
+          python -m pip install --disable-pip-version-check onnx==1.17.0
+          python - "$ASSETS" "$MODEL" <<'PY'
+          import json, pathlib, sys, onnx
+          root = pathlib.Path(sys.argv[1])
+          model_name = sys.argv[2]
+          model_path = root / model_name
+          config = json.loads((root / (model_name + ".json")).read_text(encoding="utf-8"))
+          id_map = config["phoneme_id_map"]
+          with (root / "tokens.txt").open("w", encoding="utf-8", newline="\n") as f:
+              for symbol, ids in id_map.items():
+                  if symbol == "\n":
+                      continue
+                  f.write(f"{symbol} {ids[0]}\n")
+          model = onnx.load(str(model_path))
+          metadata = {
+              "model_type": "vits",
+              "comment": "piper",
+              "language": config.get("language", {}).get("name_english", "Persian, English"),
+              "voice": config["espeak"]["voice"],
+              "has_espeak": "1",
+              "n_speakers": str(config["num_speakers"]),
+              "sample_rate": str(config["audio"]["sample_rate"]),
+          }
+          existing = {item.key for item in model.metadata_props}
+          for key, value in metadata.items():
+              if key in existing:
+                  continue
+              item = model.metadata_props.add()
+              item.key = key
+              item.value = value
+          onnx.save(model, str(model_path))
+          print("Prepared sherpa Piper model:", metadata)
+          print("Generated tokens.txt entries:", len(id_map))
+          PY
+          test -s "$ASSETS/tokens.txt"
           ls -lh "$ASSETS"
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -50,13 +83,13 @@ jobs:
           gradle-version: "8.10.2"
       - name: Build debug APK
         run: gradle -p android-app :app:assembleDebug --no-daemon
-      - name: Verify APK contains the bilingual voice
+      - name: Verify APK contains the converted bilingual voice
         run: |
           set -euo pipefail
           APK="android-app/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           unzip -l "$APK" | grep -F "assets/models/reza-ibrahim/fa_en-rezahedayatfar-ibrahimwalk-medium.onnx"
-          unzip -l "$APK" | grep -F "assets/models/reza-ibrahim/fa_en-rezahedayatfar-ibrahimwalk-medium.onnx.json"
+          unzip -l "$APK" | grep -F "assets/models/reza-ibrahim/tokens.txt"
           mkdir -p output
           cp "$APK" output/Avakhan-TTS-debug.apk
           sha256sum output/Avakhan-TTS-debug.apk | tee output/SHA256SUMS.txt
