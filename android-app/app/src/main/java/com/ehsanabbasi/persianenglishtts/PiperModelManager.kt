@@ -1,6 +1,7 @@
 package com.ehsanabbasi.persianenglishtts
 
 import android.content.Context
+import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 
@@ -16,15 +17,16 @@ object PiperModelManager {
 
     fun modelFile(context: Context, language: String): File? {
         if (language !in setOf("fa", "en")) return null
-        val file = File(File(context.filesDir, "models/reza-ibrahim"), MODEL_NAME)
-        val metadata = File(file.parentFile, "$MODEL_NAME.json")
+        val directory = File(context.filesDir, "models/reza-ibrahim")
+        val file = File(directory, MODEL_NAME)
+        val tokens = File(directory, "tokens.txt")
         return file.takeIf {
             it.isFile && it.length() > 50_000_000L &&
-                metadata.isFile && metadata.length() > 1_000L
+                tokens.isFile && tokens.length() > 100L
         }
     }
 
-    /** Copies the voice bundled in the APK into app-private storage for the native Piper runtime. */
+    /** Copies the sherpa-ready Piper model and its token map from the APK. */
     @Synchronized
     fun install(context: Context, language: String, progress: (String) -> Unit) {
         require(language == "fa" || language == "en") { "Unsupported language: $language" }
@@ -44,6 +46,7 @@ object PiperModelManager {
         try {
             val model = File(staging, MODEL_NAME)
             val metadata = File(staging, "$MODEL_NAME.json")
+            val tokens = File(staging, "tokens.txt")
             progress("در حال آماده‌سازی فایل صوتی داخلی برنامه…")
             context.assets.open("$ASSET_DIRECTORY/$MODEL_NAME").use { input ->
                 model.outputStream().buffered().use { output -> input.copyTo(output) }
@@ -56,13 +59,18 @@ object PiperModelManager {
                 "اعتبارسنجی مدل صوتی ناموفق بود."
             }
 
-            progress("در حال آماده‌سازی اطلاعات تلفظ…")
             context.assets.open("$ASSET_DIRECTORY/$MODEL_NAME.json").use { input ->
                 metadata.outputStream().buffered().use { output -> input.copyTo(output) }
             }
-            val json = metadata.readText(Charsets.UTF_8)
-            check(json.contains("\"phoneme_id_map\"") && json.contains("\"num_symbols\"")) {
+            context.assets.open("$ASSET_DIRECTORY/tokens.txt").use { input ->
+                tokens.outputStream().buffered().use { output -> input.copyTo(output) }
+            }
+            val json = JSONObject(metadata.readText(Charsets.UTF_8))
+            check(json.has("phoneme_id_map") && json.has("num_symbols")) {
                 "فایل اطلاعات تلفظ مدل معتبر نیست."
+            }
+            check(tokens.isFile && tokens.length() > 100L) {
+                "فایل نگاشت واج‌های مدل وجود ندارد یا ناقص است."
             }
 
             if (target.exists()) {
