@@ -22,6 +22,8 @@ object PiperRuntime {
     @Synchronized
     private fun engine(context: Context): OfflineTts {
         bilingual?.let { return it }
+        // The voice files are packaged in the APK and copied locally on first use.
+        PiperModelManager.ensureInstalled(context.applicationContext)
         initialize(context)
         val model = PiperModelManager.modelFile(context, "fa")
             ?: error("مدل واحد فارسی و انگلیسی نصب نشده است.")
