@@ -11,8 +11,8 @@ import java.net.URL
 object PiperModelManager {
     private const val RELEASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/"
     private val models = mapOf(
-        "fa" to "vits-piper-fa_IR-gyro-medium.tar.bz2",
-        "en" to "vits-piper-en_US-amy-low.tar.bz2"
+        "fa" to "vits-piper-fa_IR-reza_ibrahim-medium.tar.bz2",
+        "en" to "vits-piper-en_US-reza_ibrahim-medium.tar.bz2"
     )
 
     fun isInstalled(context: Context, language: String): Boolean =
