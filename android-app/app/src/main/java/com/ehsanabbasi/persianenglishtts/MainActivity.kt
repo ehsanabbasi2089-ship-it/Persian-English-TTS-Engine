@@ -33,15 +33,19 @@ class MainActivity : Activity() {
             textSize = 18f
             text = modelStatus()
             setPadding(0, 24, 0, 24)
+            contentDescription = text
         }
         layout.addView(title, matchWrap())
         layout.addView(status, matchWrap())
         layout.addView(actionButton("دریافت صدای واحد فارسی و انگلیسی") { downloadBoth() }, matchWrap())
-        layout.addView(actionButton("باز کردن تنظیمات خروجی تبدیل نوشتار به گفتار") {
-            startActivity(Intent(Settings.ACTION_TEXT_TO_SPEECH_SETTINGS))
+        layout.addView(actionButton("باز کردن تنظیمات اندروید") {
+            // The TTS settings action is not part of the public Android SDK.
+            // Open the system Settings app instead of calling a missing SDK constant.
+            startActivity(Intent(Settings.ACTION_SETTINGS))
         }, matchWrap())
         layout.addView(actionButton("راهنمای تنظیم موتور") {
-            status.text = "پس از دریافت صدای واحد، وارد تنظیمات خروجی تبدیل نوشتار به گفتار شو و «موتور گفتار فارسی و انگلیسی» را انتخاب کن. این موتور برای هر دو زبان از صدای رضا ابراهیم استفاده می‌کند."
+            status.text = "پس از دریافت صدای واحد، در تنظیمات اندروید وارد بخش مدیریت عمومی، تبدیل نوشتار به گفتار شو و «موتور گفتار فارسی و انگلیسی» را انتخاب کن. نام مسیر ممکن است در نسخه‌های مختلف سامسونگ کمی متفاوت باشد. این موتور برای هر دو زبان از هویت صوتی رضا ابراهیم استفاده می‌کند."
+            status.contentDescription = status.text
         }, matchWrap())
         setContentView(layout)
     }
@@ -61,18 +65,29 @@ class MainActivity : Activity() {
 
     private fun downloadBoth() {
         status.text = "دریافت صدای واحد فارسی و انگلیسی شروع شد. لطفاً تا پایان هر دو دریافت صبر کن."
+        status.contentDescription = status.text
         worker.execute {
             try {
                 PiperModelManager.install(this, "fa") { message ->
-                    runOnUiThread { status.text = "بخش فارسی صدای واحد: $message" }
+                    runOnUiThread {
+                        status.text = "بخش فارسی صدای واحد: $message"
+                        status.contentDescription = status.text
+                    }
                 }
                 PiperModelManager.install(this, "en") { message ->
-                    runOnUiThread { status.text = "بخش انگلیسی همان صدا: $message" }
+                    runOnUiThread {
+                        status.text = "بخش انگلیسی همان صدا: $message"
+                        status.contentDescription = status.text
+                    }
                 }
-                runOnUiThread { status.text = modelStatus() }
+                runOnUiThread {
+                    status.text = modelStatus()
+                    status.contentDescription = status.text
+                }
             } catch (error: Throwable) {
                 runOnUiThread {
                     status.text = "خطا در دریافت صدای واحد: ${error.message ?: "نامشخص"}"
+                    status.contentDescription = status.text
                 }
             }
         }
