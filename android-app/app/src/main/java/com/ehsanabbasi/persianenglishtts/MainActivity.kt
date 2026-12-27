@@ -39,7 +39,7 @@ class MainActivity : Activity() {
         layout.addView(actionButton("دریافت صدای فارسی") { download("fa") }, matchWrap())
         layout.addView(actionButton("دریافت صدای انگلیسی") { download("en") }, matchWrap())
         layout.addView(actionButton("باز کردن تنظیمات خروجی تبدیل نوشتار به گفتار") {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            startActivity(Intent(Settings.ACTION_TEXT_TO_SPEECH_SETTINGS))
         }, matchWrap())
         layout.addView(actionButton("راهنمای تنظیم موتور") {
             status.text = "پس از نصب هر دو مدل، وارد تنظیمات دسترس‌پذیری و بخش خروجی تبدیل نوشتار به گفتار شو؛ سپس «موتور گفتار فارسی و انگلیسی» را انتخاب کن."
