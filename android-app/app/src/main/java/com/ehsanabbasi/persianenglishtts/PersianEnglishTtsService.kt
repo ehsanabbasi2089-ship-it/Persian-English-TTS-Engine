@@ -26,15 +26,14 @@ class PersianEnglishTtsService : TextToSpeechService() {
 
     override fun onGetLanguage(): Array<String> = arrayOf("fa", "IR", "")
 
+    // One bilingual speaker identity is exposed to Android for both languages.
     override fun onGetVoices(): List<Voice> = listOf(
-        Voice("fa-IR", Locale.forLanguageTag("fa-IR"),
-            Voice.QUALITY_HIGH, Voice.LATENCY_NORMAL, false, emptySet()),
-        Voice("en-US", Locale.forLanguageTag("en-US"),
+        Voice("reza-ibrahim-bilingual", Locale.forLanguageTag("fa-IR"),
             Voice.QUALITY_HIGH, Voice.LATENCY_NORMAL, false, emptySet())
     )
 
     override fun onIsValidVoiceName(voiceName: String?): Int =
-        if (voiceName == "fa-IR" || voiceName == "en-US") {
+        if (voiceName == "reza-ibrahim-bilingual") {
             TextToSpeech.SUCCESS
         } else {
             TextToSpeech.ERROR
@@ -48,8 +47,7 @@ class PersianEnglishTtsService : TextToSpeechService() {
     override fun onGetDefaultVoiceNameFor(
         lang: String?, country: String?, variant: String?
     ): String? = when (lang?.lowercase(Locale.ROOT)) {
-        "fa", "fas", "per" -> "fa-IR"
-        "en", "eng" -> "en-US"
+        "fa", "fas", "per", "en", "eng" -> "reza-ibrahim-bilingual"
         else -> null
     }
 
