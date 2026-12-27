@@ -6,7 +6,6 @@ import com.github.csukuangfj.piper.phonemize.piperPhonemizeText
 import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.getOfflineTtsConfig
-import java.io.File
 
 object PiperRuntime {
     @Volatile private var initialized = false
@@ -23,14 +22,17 @@ object PiperRuntime {
 
     @Synchronized
     fun engine(context: Context, language: String): OfflineTts {
+        require(language == "fa" || language == "en") { "Unsupported language: $language" }
         initialize(context)
         val existing = if (language == "fa") persian else english
         if (existing != null) return existing
 
         val model = PiperModelManager.modelFile(context, language)
             ?: error("مدل ${if (language == "fa") "فارسی" else "انگلیسی"} نصب نشده است.")
+        val modelDirectory = model.parentFile
+            ?: error("پوشه مدل پیدا نشد.")
         val config = getOfflineTtsConfig(
-            modelDir = model.parentFile!!.absolutePath,
+            modelDir = modelDirectory.absolutePath,
             modelName = model.name,
             numThreads = 2
         )
@@ -39,8 +41,11 @@ object PiperRuntime {
         return created
     }
 
-    fun phonemes(text: String, language: String): Array<IntArray> {
-        val voice = if (language == "fa") "fa" else "en-us"
+    private fun phonemes(text: String, language: String, tts: OfflineTts): Array<IntArray> {
+        // Prefer the language declared by the actual Piper model. Fall back to
+        // the known model locale only if the metadata is absent.
+        val voice = tts.lang().takeIf { it.isNotBlank() }
+            ?: if (language == "fa") "fa" else "en-us"
         val result = piperPhonemizeText(text, voice)
             ?: error("تبدیل متن به واج ناموفق بود.")
         return try {
@@ -60,13 +65,12 @@ object PiperRuntime {
         val tts = engine(context, language)
         val config = GenerationConfig(
             speed = speed.coerceIn(0.5f, 2.0f),
-            phonemeCodepoints = phonemes(text, language)
+            phonemeCodepoints = phonemes(text, language, tts)
         )
         if (tts.sampleRate() == 22050) {
             tts.generateWithConfigAndCallback("", config, onSamples)
         } else {
-            // Android's synthesis callback accepts one sample rate per utterance.
-            // Normalize the 16 kHz English model to the Persian model's 22.05 kHz.
+            // Android's callback has one sample rate for the entire utterance.
             val audio = tts.generateWithConfig("", config)
             onSamples(resampleLinear(audio.samples, audio.sampleRate, 22050))
         }
@@ -74,7 +78,9 @@ object PiperRuntime {
 
     private fun resampleLinear(input: FloatArray, sourceRate: Int, targetRate: Int): FloatArray {
         if (sourceRate == targetRate || input.isEmpty()) return input
-        val outputSize = (input.size.toLong() * targetRate / sourceRate).toInt().coerceAtLeast(1)
+        require(sourceRate > 0 && targetRate > 0) { "Invalid audio sample rate." }
+        val outputSize = (input.size.toLong() * targetRate / sourceRate)
+            .toInt().coerceAtLeast(1)
         val output = FloatArray(outputSize)
         val scale = sourceRate.toDouble() / targetRate
         for (i in output.indices) {
