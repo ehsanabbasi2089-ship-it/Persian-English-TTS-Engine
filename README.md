@@ -1,51 +1,49 @@
-# Persian-English Unified TTS Engine
+# Persian-English Unified Piper TTS
 
-A compact Persian/English text-to-speech project inspired by eSpeak NG's multilingual workflow.
+A Python text-to-speech project built around **Piper**. It automatically detects Persian and English text, sends each language segment to its configured Piper voice model, and joins the generated audio into one WAV file.
 
-## Main goal
+## How it works
 
-One selectable voice profile reads Persian and English in the same passage. The engine detects Persian and Latin script runs, applies the correct language pronunciation rules, and joins the resulting audio into one WAV file. The same eSpeak voice-variant setting is applied to both languages.
+- Piper is the speech synthesis engine; eSpeak NG is not the primary engine.
+- Persian and English segments are detected automatically, including mixed-language sentences.
+- A Persian Piper model handles Persian segments and an English Piper model handles English segments.
+- The resulting WAV segments are joined into one output file.
+- The caller can choose the fallback language for digits, punctuation, and other characters that do not identify a script.
 
-**Important voice limitation:** eSpeak NG uses formant synthesis. Applying the same variant to Persian and English gives one consistent voice-profile setting, but does not guarantee perfectly identical speaker identity or natural human-like speech across both languages.
+**Voice identity note:** using Piper for both languages does not automatically make two separate language models sound like the same speaker. The voice character depends on the selected models. A truly consistent bilingual speaker requires a Piper-compatible multilingual model trained for both Persian and English, if one is available and licensed for use. The current two-model setup provides unified operation, not a guarantee of identical vocal identity.
 
-## Current implementation
+## Requirements
 
-- Persian/English mixed-script detection.
-- Automatic splitting and language routing.
-- One shared voice-variant setting for both language runs.
-- WAV synthesis and joining.
-- Persian character normalization.
-- Unit tests for language routing and normalization.
+- Python 3.10+
+- Piper executable available on PATH
+- One Persian Piper ONNX model and its matching JSON config
+- One English Piper ONNX model and its matching JSON config
 
-## Install
-
-Install eSpeak NG on the host system, then:
+Install the project:
 
     python -m pip install -e ".[dev]"
     pytest
 
-The executable must be available as `espeak-ng` on PATH.
+Both Piper models must produce WAV files with matching channel count, sample width, sample rate, and compression settings so the segments can be joined safely.
 
-## Run from Python
+## Run
 
-    from petts.espeak_engine import ESpeakUnifiedEngine
+    petts --text "سلام! Hello, how are you؟" --fa-model models/persian.onnx --en-model models/english.onnx --output speech.wav
 
-    engine = ESpeakUnifiedEngine(variant="m3")
-    engine.synthesize("سلام! Hello, how are you؟", "output.wav", fallback="fa")
+Or from Python:
 
-The variant is optional and shared across both languages. The fallback controls text containing only digits or punctuation.
+    from petts.engine import PiperUnifiedEngine
 
-## Architecture
-
-- `src/petts/language_router.py`: detects and splits Persian/English runs.
-- `src/petts/espeak_engine.py`: applies one voice profile and produces a continuous WAV.
-- `src/petts/normalizer.py`: conservative text cleanup.
-- `tests/`: automated tests.
+    engine = PiperUnifiedEngine(
+        fa_model="models/persian.onnx",
+        en_model="models/english.onnx",
+    )
+    engine.synthesize("سلام! Hello, how are you؟", "speech.wav")
 
 ## Android roadmap
 
-This is not an APK yet. The Android stage must compile or package the eSpeak NG native library for Android, connect it to Android's TextToSpeech service interface, and test mixed-language reading with TalkBack. Desktop executables cannot be copied directly into an Android APK.
+This repository is not an APK yet. The Android stage needs a Piper-compatible native/runtime integration, model packaging or model selection, an accessible app interface, and testing with TalkBack. A desktop Piper executable cannot simply be copied into an Android APK.
 
 ## Licensing
 
-Check eSpeak NG's license and attribution requirements before distributing a bundled Android build. Project code and dependencies may have separate licenses.
+Check Piper's license, each voice model's license, and attribution requirements before redistributing models or an Android build. Project code and voice models may have different licenses.
