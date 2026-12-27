@@ -49,7 +49,9 @@ jobs:
           metadata = {
               "model_type": "vits",
               "comment": "piper",
-              "language": config.get("language", {}).get("name_english", "Persian, English"),
+              # The upstream fa_en model is explicitly bilingual even though its
+              # source Piper JSON carries fa_IR as the primary phonemizer locale.
+              "language": "Persian,English",
               "voice": config["espeak"]["voice"],
               "has_espeak": "1",
               "n_speakers": str(config["num_speakers"]),
@@ -95,6 +97,16 @@ jobs:
           unzip -l "$APK" | grep -F "assets/models/reza-ibrahim/fa_en-rezahedayatfar-ibrahimwalk-medium.onnx"
           unzip -l "$APK" | grep -F "assets/models/reza-ibrahim/fa_en-rezahedayatfar-ibrahimwalk-medium.onnx.json"
           unzip -l "$APK" | grep -F "assets/models/reza-ibrahim/tokens.txt"
+          unzip -p "$APK" "assets/models/reza-ibrahim/$MODEL.json" > /tmp/voice.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("/tmp/voice.json").read_text(encoding="utf-8"))
+          assert data.get("num_symbols", 0) > 100
+          assert len(data.get("phoneme_id_map", {})) > 100
+          assert data.get("audio", {}).get("sample_rate") == 22050
+          assert data.get("espeak", {}).get("voice") == "fa"
+          PY
           for ABI in arm64-v8a armeabi-v7a x86_64; do
             unzip -l "$APK" | grep -F "lib/$ABI/libsherpa-onnx-jni.so"
             unzip -l "$APK" | grep -F "lib/$ABI/libpiper-phonemize-jni.so"
