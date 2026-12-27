@@ -80,7 +80,7 @@ class MainActivity : Activity() {
                 }
             } catch (error: Throwable) {
                 runOnUiThread {
-                    status.text = "خطا در دریافت مدل: \${error.message ?: "نامشخص"}"
+                    status.text = "خطا در دریافت مدل: " + (error.message ?: "نامشخص")
                     status.contentDescription = status.text
                 }
             }
