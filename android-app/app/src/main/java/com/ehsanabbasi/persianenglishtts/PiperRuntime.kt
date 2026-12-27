@@ -62,7 +62,29 @@ object PiperRuntime {
             speed = speed.coerceIn(0.5f, 2.0f),
             phonemeCodepoints = phonemes(text, language)
         )
-        tts.generateWithConfigAndCallback("", config, onSamples)
+        if (tts.sampleRate() == 22050) {
+            tts.generateWithConfigAndCallback("", config, onSamples)
+        } else {
+            // Android's synthesis callback accepts one sample rate per utterance.
+            // Normalize the 16 kHz English model to the Persian model's 22.05 kHz.
+            val audio = tts.generateWithConfig("", config)
+            onSamples(resampleLinear(audio.samples, audio.sampleRate, 22050))
+        }
+    }
+
+    private fun resampleLinear(input: FloatArray, sourceRate: Int, targetRate: Int): FloatArray {
+        if (sourceRate == targetRate || input.isEmpty()) return input
+        val outputSize = (input.size.toLong() * targetRate / sourceRate).toInt().coerceAtLeast(1)
+        val output = FloatArray(outputSize)
+        val scale = sourceRate.toDouble() / targetRate
+        for (i in output.indices) {
+            val position = i * scale
+            val left = position.toInt().coerceAtMost(input.lastIndex)
+            val right = (left + 1).coerceAtMost(input.lastIndex)
+            val fraction = (position - left).toFloat()
+            output[i] = input[left] * (1f - fraction) + input[right] * fraction
+        }
+        return output
     }
 
     @Synchronized
