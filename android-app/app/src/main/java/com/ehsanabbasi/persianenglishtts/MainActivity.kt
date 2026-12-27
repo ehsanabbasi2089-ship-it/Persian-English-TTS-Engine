@@ -63,15 +63,16 @@ class MainActivity : Activity() {
         layout.addView(inputLabel, matchWrap())
         layout.addView(textInput, matchWrap())
         layout.addView(actionButton("خواندن متن آزمایشی") { readSample() }, matchWrap())
-        layout.addView(actionButton("دریافت صدای واحد فارسی و انگلیسی") { downloadBoth() }, matchWrap())
+        layout.addView(actionButton("آماده‌سازی صدای داخلی فارسی و انگلیسی") { prepareVoice() }, matchWrap())
         layout.addView(actionButton("باز کردن تنظیمات اندروید") {
             startActivity(Intent(Settings.ACTION_SETTINGS))
         }, matchWrap())
         layout.addView(actionButton("راهنمای تنظیم موتور") {
-            updateStatus("پس از دریافت مدل، در تنظیمات اندروید وارد بخش مدیریت عمومی، تبدیل نوشتار به گفتار شو و «موتور گفتار فارسی و انگلیسی» را انتخاب کن. نام مسیر ممکن است در نسخه‌های مختلف سامسونگ کمی متفاوت باشد. یک مدل و یک گوینده برای هر دو زبان استفاده می‌شود.")
+            updateStatus("پس از آماده‌سازی خودکار صدا، در تنظیمات اندروید وارد بخش مدیریت عمومی، تبدیل نوشتار به گفتار شو و «موتور گفتار فارسی و انگلیسی» را انتخاب کن. نام مسیر ممکن است در نسخه‌های مختلف سامسونگ کمی متفاوت باشد. یک مدل و یک گوینده برای هر دو زبان استفاده می‌شود.")
         }, matchWrap())
         setContentView(layout)
         initializeSpeech()
+        prepareVoice()
     }
 
     private fun initializeSpeech() {
@@ -82,7 +83,7 @@ class MainActivity : Activity() {
                     speech?.language = Locale.forLanguageTag("fa-IR")
                     updateStatus(modelStatus() + "\nموتور آزمایشی آماده است.")
                 } else {
-                    updateStatus("موتور آزمایشی هنوز آماده نیست. پس از نصب مدل دوباره تلاش کن.")
+                    updateStatus("موتور آزمایشی هنوز آماده نیست. وضعیت صدای داخلی را بررسی کن.")
                 }
             }
         }, packageName)
@@ -95,7 +96,7 @@ class MainActivity : Activity() {
             return
         }
         if (!PiperModelManager.isInstalled(this, "fa")) {
-            updateStatus("ابتدا صدای واحد فارسی و انگلیسی را دریافت کن.")
+            updateStatus("صدای داخلی هنوز در حال آماده‌سازی است. کمی صبر کن و دوباره بخوان.")
             return
         }
         val engine = speech
@@ -137,17 +138,17 @@ class MainActivity : Activity() {
         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
     ).apply { bottomMargin = 18 }
 
-    private fun downloadBoth() {
-        updateStatus("دریافت مدل واحد فارسی و انگلیسی شروع شد. لطفاً تا پایان دریافت صبر کن.")
+    private fun prepareVoice() {
+        updateStatus("صدای فارسی و انگلیسی داخل برنامه قرار دارد؛ در حال آماده‌سازی برای استفاده…")
         worker.execute {
             try {
                 PiperModelManager.install(this, "fa") { message ->
                     runOnUiThread { updateStatus(message) }
                 }
-                runOnUiThread { updateStatus(modelStatus()) }
+                runOnUiThread { updateStatus(modelStatus() + "\nمی‌توانی متن را آزمایش کنی.") }
             } catch (error: Throwable) {
                 runOnUiThread {
-                    updateStatus("خطا در دریافت مدل: " + (error.message ?: "نامشخص"))
+                    updateStatus("آماده‌سازی صدای داخلی ناموفق بود: " + (error.message ?: "خطای نامشخص"))
                 }
             }
         }
@@ -155,7 +156,7 @@ class MainActivity : Activity() {
 
     private fun modelStatus(): String {
         val installed = PiperModelManager.isInstalled(this, "fa")
-        val state = if (installed) "آماده" else "دریافت نشده"
+        val state = if (installed) "آماده" else "در حال آماده‌سازی"
         return "وضعیت صدای واحد رضا ابراهیم\nفارسی و انگلیسی: " + state
     }
 
