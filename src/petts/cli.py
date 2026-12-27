@@ -1,21 +1,19 @@
-"""Command-line interface."""
+"""Command-line interface for unified Persian-English eSpeak TTS."""
 import argparse
 from pathlib import Path
-from .engine import PiperEngine
-from .normalizer import normalize_text
+from .espeak_engine import ESpeakUnifiedEngine
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Persian-English Piper TTS")
-    parser.add_argument("--language", choices=("fa", "en"), required=True)
-    parser.add_argument("--text", required=True)
-    parser.add_argument("--fa-model", required=True)
-    parser.add_argument("--en-model", required=True)
+    parser = argparse.ArgumentParser(description="One-profile Persian-English TTS")
+    parser.add_argument("--text", required=True, help="Persian and/or English text")
     parser.add_argument("--output", default="speech.wav")
+    parser.add_argument("--fallback", choices=("fa", "en"), default="fa")
+    parser.add_argument("--variant", default="", help="Optional shared eSpeak voice variant")
     args = parser.parse_args()
-    engine = PiperEngine(args.fa_model, args.en_model)
-    text = normalize_text(args.text, args.language)
-    print(f"Audio saved: {engine.synthesize(text, args.language, Path(args.output))}")
+    engine = ESpeakUnifiedEngine(variant=args.variant)
+    output = engine.synthesize(args.text, Path(args.output), fallback=args.fallback)
+    print(f"Audio saved: {output}")
 
 
 if __name__ == "__main__":
