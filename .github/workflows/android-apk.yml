@@ -93,7 +93,13 @@ jobs:
           APK="android-app/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           unzip -l "$APK" | grep -F "assets/models/reza-ibrahim/fa_en-rezahedayatfar-ibrahimwalk-medium.onnx"
+          unzip -l "$APK" | grep -F "assets/models/reza-ibrahim/fa_en-rezahedayatfar-ibrahimwalk-medium.onnx.json"
           unzip -l "$APK" | grep -F "assets/models/reza-ibrahim/tokens.txt"
+          for ABI in arm64-v8a armeabi-v7a x86_64; do
+            unzip -l "$APK" | grep -F "lib/$ABI/libsherpa-onnx-jni.so"
+            unzip -l "$APK" | grep -F "lib/$ABI/libpiper-phonemize-jni.so"
+            unzip -l "$APK" | grep -F "lib/$ABI/libonnxruntime.so"
+          done
           mkdir -p output
           cp "$APK" output/Avakhan-TTS-debug.apk
           sha256sum output/Avakhan-TTS-debug.apk | tee output/SHA256SUMS.txt
