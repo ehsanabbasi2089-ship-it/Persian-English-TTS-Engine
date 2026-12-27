@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
@@ -34,17 +35,16 @@ class MainActivity : Activity() {
             text = modelStatus()
             setPadding(0, 24, 0, 24)
             contentDescription = text
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         layout.addView(title, matchWrap())
         layout.addView(status, matchWrap())
         layout.addView(actionButton("دریافت صدای واحد فارسی و انگلیسی") { downloadBoth() }, matchWrap())
         layout.addView(actionButton("باز کردن تنظیمات اندروید") {
-            // The TTS settings action is not part of the public Android SDK.
-            // Open the system Settings app instead of calling a missing SDK constant.
             startActivity(Intent(Settings.ACTION_SETTINGS))
         }, matchWrap())
         layout.addView(actionButton("راهنمای تنظیم موتور") {
-            status.text = "پس از دریافت صدای واحد، در تنظیمات اندروید وارد بخش مدیریت عمومی، تبدیل نوشتار به گفتار شو و «موتور گفتار فارسی و انگلیسی» را انتخاب کن. نام مسیر ممکن است در نسخه‌های مختلف سامسونگ کمی متفاوت باشد. این موتور برای هر دو زبان از هویت صوتی رضا ابراهیم استفاده می‌کند."
+            status.text = "پس از دریافت مدل، در تنظیمات اندروید وارد بخش مدیریت عمومی، تبدیل نوشتار به گفتار شو و «موتور گفتار فارسی و انگلیسی» را انتخاب کن. نام مسیر ممکن است در نسخه‌های مختلف سامسونگ کمی متفاوت باشد. یک مدل و یک گوینده برای هر دو زبان استفاده می‌شود."
             status.contentDescription = status.text
         }, matchWrap())
         setContentView(layout)
@@ -64,20 +64,14 @@ class MainActivity : Activity() {
     ).apply { bottomMargin = 18 }
 
     private fun downloadBoth() {
-        status.text = "دریافت صدای واحد فارسی و انگلیسی شروع شد. لطفاً تا پایان هر دو دریافت صبر کن."
+        status.text = "دریافت مدل واحد فارسی و انگلیسی شروع شد. لطفاً تا پایان دریافت صبر کن."
         status.contentDescription = status.text
         worker.execute {
             try {
                 PiperModelManager.install(this, "fa") { message ->
                     runOnUiThread {
-                        status.text = "بخش فارسی صدای واحد: $message"
-                        status.contentDescription = status.text
-                    }
-                }
-                PiperModelManager.install(this, "en") { message ->
-                    runOnUiThread {
-                        status.text = "بخش انگلیسی همان صدا: $message"
-                        status.contentDescription = status.text
+                        status.text = message
+                        status.contentDescription = message
                     }
                 }
                 runOnUiThread {
@@ -86,7 +80,7 @@ class MainActivity : Activity() {
                 }
             } catch (error: Throwable) {
                 runOnUiThread {
-                    status.text = "خطا در دریافت صدای واحد: ${error.message ?: "نامشخص"}"
+                    status.text = "خطا در دریافت مدل: \${error.message ?: "نامشخص"}"
                     status.contentDescription = status.text
                 }
             }
@@ -94,9 +88,9 @@ class MainActivity : Activity() {
     }
 
     private fun modelStatus(): String {
-        val fa = if (PiperModelManager.isInstalled(this, "fa")) "آماده" else "دریافت نشده"
-        val en = if (PiperModelManager.isInstalled(this, "en")) "آماده" else "دریافت نشده"
-        return "وضعیت صدای واحد رضا ابراهیم\nبخش فارسی: $fa\nبخش انگلیسی: $en"
+        val installed = PiperModelManager.isInstalled(this, "fa")
+        val state = if (installed) "آماده" else "دریافت نشده"
+        return "وضعیت صدای واحد رضا ابراهیم\nفارسی و انگلیسی: $state"
     }
 
     override fun onDestroy() {
