@@ -9,17 +9,34 @@ object PiperModelManager {
     private const val ASSET_DIRECTORY = "models/reza-ibrahim"
 
     fun isInstalled(context: Context, language: String): Boolean =
-        language in setOf("fa", "en") &&
-            modelFile(context, language)?.let { it.isFile && it.length() > 50_000_000L } == true
+        language in setOf("fa", "en") && modelFile(context, language) != null
 
     fun modelFile(context: Context, language: String): File? {
         if (language !in setOf("fa", "en")) return null
         val directory = File(context.filesDir, "models/reza-ibrahim")
-        val file = File(directory, MODEL_NAME)
+        return if (isValidModelDirectory(directory)) File(directory, MODEL_NAME) else null
+    }
+
+    private fun isValidModelDirectory(directory: File): Boolean {
+        val model = File(directory, MODEL_NAME)
+        val metadata = File(directory, "$MODEL_NAME.json")
         val tokens = File(directory, "tokens.txt")
-        return file.takeIf {
-            it.isFile && it.length() > 50_000_000L &&
-                tokens.isFile && tokens.length() > 100L
+        if (!model.isFile || model.length() <= 50_000_000L ||
+            !metadata.isFile || metadata.length() <= 100L ||
+            !tokens.isFile || tokens.length() <= 100L
+        ) return false
+
+        return try {
+            val json = JSONObject(metadata.readText(Charsets.UTF_8))
+            val audio = json.optJSONObject("audio")
+            val phonemes = json.optJSONObject("phoneme_id_map")
+            val espeak = json.optJSONObject("espeak")
+            json.optInt("num_symbols", 0) > 100 &&
+                (phonemes?.length() ?: 0) > 100 &&
+                audio?.optInt("sample_rate", 0) == 22050 &&
+                !espeak?.optString("voice").isNullOrBlank()
+        } catch (_: Exception) {
+            false
         }
     }
 
