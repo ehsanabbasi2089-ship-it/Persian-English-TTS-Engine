@@ -40,9 +40,19 @@ Or from Python:
     )
     engine.synthesize("سلام! Hello, how are you؟", "speech.wav")
 
-## Android roadmap
+## Android system Text-to-Speech integration
 
-This repository is not an APK yet. The Android stage needs a Piper-compatible native/runtime integration, model packaging or model selection, an accessible app interface, and testing with TalkBack. A desktop Piper executable cannot simply be copied into an Android APK.
+The Android release must install as a **system Text-to-Speech engine**, so it appears in Android's Text-to-Speech output / Preferred engine list and can be selected for TalkBack and other apps.
+
+This requires a real Android application containing:
+
+- An Android TextToSpeechService registered in AndroidManifest.xml with the TTS service intent and metadata.
+- A Piper-compatible Android native runtime (JNI / ONNX Runtime); the desktop Piper command-line executable is not usable inside Android.
+- Persian and English Piper voice models, plus automatic language-run detection for mixed text.
+- Streaming audio callbacks, stop handling, speech-rate and pitch handling, and accessible voice/settings screens.
+- Device testing with TalkBack before calling the APK ready.
+
+The current Python package is a prototype for language routing and WAV synthesis. **It is not yet an Android TTS service or an APK, and it will not appear in Android settings until that Android integration is built and installed.**
 
 ## Licensing
 
