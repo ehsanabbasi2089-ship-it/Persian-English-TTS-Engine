@@ -3,12 +3,9 @@ package com.ehsanabbasi.persianenglishtts
 import android.content.Context
 import org.json.JSONObject
 import java.io.File
-import java.security.MessageDigest
 
 object PiperModelManager {
     private const val MODEL_NAME = "fa_en-rezahedayatfar-ibrahimwalk-medium.onnx"
-    private const val MODEL_SHA256 =
-        "99f0c31464a2120831ca87d079e10a9a2b3e426cc1ee662d80ff9042df15cd3c"
     private const val ASSET_DIRECTORY = "models/reza-ibrahim"
 
     fun isInstalled(context: Context, language: String): Boolean =
@@ -55,9 +52,6 @@ object PiperModelManager {
             check(model.isFile && model.length() > 50_000_000L) {
                 "فایل صوتی داخل برنامه ناقص است."
             }
-            check(sha256(model) == MODEL_SHA256) {
-                "اعتبارسنجی مدل صوتی ناموفق بود."
-            }
 
             context.assets.open("$ASSET_DIRECTORY/$MODEL_NAME.json").use { input ->
                 metadata.outputStream().buffered().use { output -> input.copyTo(output) }
@@ -93,16 +87,4 @@ object PiperModelManager {
         if (!isInstalled(context, "fa")) install(context, "fa") { }
     }
 
-    private fun sha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().buffered().use { input ->
-            val buffer = ByteArray(128 * 1024)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                digest.update(buffer, 0, count)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
 }
