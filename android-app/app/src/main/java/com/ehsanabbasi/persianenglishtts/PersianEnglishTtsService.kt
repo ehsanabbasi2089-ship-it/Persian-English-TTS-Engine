@@ -86,7 +86,7 @@ class PersianEnglishTtsService : TextToSpeechService() {
                     applicationContext,
                     segment,
                     language,
-                    1.0f / rate.coerceIn(0.5f, 2.0f)
+                    rate.coerceIn(0.5f, 2.0f)
                 ) { samples ->
                     if (stopped.get()) return@generate 0
                     val bytes = toPcm16(samples)
@@ -111,8 +111,11 @@ class PersianEnglishTtsService : TextToSpeechService() {
         val regex = Regex("[\\u0600-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF]+|[^\\u0600-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF]+")
         for (match in regex.findAll(text)) {
             val part = match.value
-            val language = if (part.any { it in '\\u0600'..'\\u06FF' ||
-                    it in '\\u0750'..'\\u077F' || it in '\\u08A0'..'\\u08FF' }) "fa" else fallback
+            val language = when {
+                part.any { it.code in 0x0600..0x06FF || it.code in 0x0750..0x077F || it.code in 0x08A0..0x08FF } -> "fa"
+                part.any { it in 'A'..'Z' || it in 'a'..'z' } -> "en"
+                else -> fallback
+            }
             if (result.isNotEmpty() && result.last().first == language) {
                 val last = result.removeAt(result.lastIndex)
                 result.add(language to (last.second + part))
