@@ -57,13 +57,14 @@ jobs:
               "n_speakers": str(config["num_speakers"]),
               "sample_rate": str(config["audio"]["sample_rate"]),
           }
-          existing = {item.key for item in model.metadata_props}
+          existing = {item.key: item for item in model.metadata_props}
           for key, value in metadata.items():
               if key in existing:
-                  continue
-              item = model.metadata_props.add()
-              item.key = key
-              item.value = value
+                  existing[key].value = value
+              else:
+                  item = model.metadata_props.add()
+                  item.key = key
+                  item.value = value
           onnx.save(model, str(model_path))
           print("Prepared sherpa Piper model:", metadata)
           print("Generated tokens.txt entries:", len(id_map))
@@ -99,15 +100,19 @@ jobs:
           unzip -l "$APK" | grep -F "assets/models/reza-ibrahim/fa_en-rezahedayatfar-ibrahimwalk-medium.onnx.json"
           unzip -l "$APK" | grep -F "assets/models/reza-ibrahim/tokens.txt"
           unzip -p "$APK" "assets/models/reza-ibrahim/$MODEL.json" > /tmp/voice.json
+          unzip -p "$APK" "assets/models/reza-ibrahim/$MODEL" > /tmp/voice.onnx
           python - <<'PY'
-          import json
+          import json, onnx
           from pathlib import Path
-          data = json.loads(Path("/tmp/voice.json").read_text(encoding="utf-8"))
-          assert data.get("language") == "Persian,English"
-          assert data.get("num_symbols", 0) > 100
-          assert len(data.get("phoneme_id_map", {})) > 100
-          assert data.get("audio", {}).get("sample_rate") == 22050
-          assert data.get("espeak", {}).get("voice") == "fa"
+          config = json.loads(Path("/tmp/voice.json").read_text(encoding="utf-8"))
+          assert config.get("num_symbols", 0) > 100
+          assert len(config.get("phoneme_id_map", {})) > 100
+          assert config.get("audio", {}).get("sample_rate") == 22050
+          assert config.get("espeak", {}).get("voice") == "fa"
+          model = onnx.load("/tmp/voice.onnx", load_external_data=False)
+          metadata = {item.key: item.value for item in model.metadata_props}
+          assert metadata.get("language") == "Persian,English"
+          assert metadata.get("voice") == "fa"
           PY
           for ABI in arm64-v8a armeabi-v7a x86_64; do
             unzip -l "$APK" | grep -F "lib/$ABI/libsherpa-onnx-jni.so"
