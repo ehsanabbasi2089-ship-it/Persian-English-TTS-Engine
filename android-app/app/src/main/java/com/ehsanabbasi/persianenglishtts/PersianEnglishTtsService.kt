@@ -103,7 +103,8 @@ class PersianEnglishTtsService : TextToSpeechService() {
                 ) { samples ->
                     if (isCancelled()) return@generate 0
                     val bytes = toPcm16(samples)
-                    val maxChunkSize = callback.maxBufferSize.coerceAtLeast(2)
+                    val rawChunkSize = callback.maxBufferSize.coerceAtLeast(2)
+                    val maxChunkSize = rawChunkSize - (rawChunkSize % 2)
                     var offset = 0
                     while (offset < bytes.size && !isCancelled()) {
                         val count = minOf(maxChunkSize, bytes.size - offset)
