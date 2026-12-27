@@ -4,15 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "persian-english-tts-engine"
-version = "0.1.0"
-description = "Persian and English text-to-speech using Piper"
+version = "0.2.0"
+description = "Unified Persian-English text-to-speech using eSpeak NG"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 dependencies = []
 
 [project.optional-dependencies]
-piper = ["piper-tts>=1.2.0"]
 dev = ["pytest>=8.0"]
 
 [project.scripts]
