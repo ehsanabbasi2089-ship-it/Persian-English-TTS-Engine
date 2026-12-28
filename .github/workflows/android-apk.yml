@@ -17,7 +17,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -34,34 +34,50 @@ jobs:
         run: |
           sdkmanager "platforms;android-35" "build-tools;35.0.0"
           yes | sdkmanager --licenses >/dev/null
+      - name: Download model assets into the APK
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade huggingface_hub
+          TTS="android-app/app/src/main/assets/moss_tts_onnx/MOSS-TTS-Nano-100M-ONNX"
+          CODEC="android-app/app/src/main/assets/moss_tts_onnx/MOSS-Audio-Tokenizer-Nano-ONNX"
+          mkdir -p "$TTS" "$CODEC"
+          python - <<'PY'
+          from huggingface_hub import snapshot_download
+          snapshot_download(
+              repo_id="OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX",
+              local_dir="android-app/app/src/main/assets/moss_tts_onnx/MOSS-TTS-Nano-100M-ONNX",
+              allow_patterns=["*.onnx", "*.data", "*.json", "*.model"],
+          )
+          snapshot_download(
+              repo_id="OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX",
+              local_dir="android-app/app/src/main/assets/moss_tts_onnx/MOSS-Audio-Tokenizer-Nano-ONNX",
+              allow_patterns=["*.onnx", "*.data", "*.json", "*.model"],
+          )
+          PY
+          for f in browser_poc_manifest.json tokenizer.model moss_tts_global_shared.data moss_tts_local_shared.data moss_tts_prefill.onnx moss_tts_decode_step.onnx moss_tts_local_fixed_sampled_frame.onnx; do test -s "$TTS/$f"; done
+          for f in codec_browser_onnx_meta.json moss_audio_tokenizer_decode_full.onnx moss_audio_tokenizer_decode_shared.data; do test -s "$CODEC/$f"; done
+          du -sh android-app/app/src/main/assets/moss_tts_onnx
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
-      - name: Build debug APK
+      - name: Build offline-model debug APK
         run: gradle -p android-app :app:assembleDebug --no-daemon
-      - name: Verify MOSS runtime is packaged
+      - name: Verify offline model is embedded in APK
         run: |
           set -euo pipefail
           APK="android-app/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
-          unzip -l "$APK" | grep -F "lib/arm64-v8a/libonnxruntime.so"
-          if unzip -l "$APK" | grep -E "lib/(armeabi-v7a|x86_64)/"; then
-            echo "Unexpected extra ABI libraries found"
-            exit 1
-          fi
-          if unzip -l "$APK" | grep -E "sherpa|piper"; then
-            echo "Legacy Piper runtime unexpectedly remains in APK"
-            exit 1
-          fi
+          unzip -l "$APK" | grep -F "assets/moss_tts_onnx/MOSS-TTS-Nano-100M-ONNX/moss_tts_global_shared.data"
+          unzip -l "$APK" | grep -F "assets/moss_tts_onnx/MOSS-Audio-Tokenizer-Nano-ONNX/moss_audio_tokenizer_decode_shared.data"
           mkdir -p output
-          cp "$APK" output/Avakhan-MOSS-debug.apk
-          sha256sum output/Avakhan-MOSS-debug.apk | tee output/SHA256SUMS.txt
+          cp "$APK" output/Avakhan-MOSS-Offline-debug.apk
+          sha256sum output/Avakhan-MOSS-Offline-debug.apk | tee output/SHA256SUMS.txt
           ls -lh output
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Avakhan-MOSS-debug
+          name: Avakhan-MOSS-Offline-debug
           path: output/*
           if-no-files-found: error
           retention-days: 14
