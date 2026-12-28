@@ -41,7 +41,6 @@ class PersianEnglishTtsService : TextToSpeechService() {
 
     override fun onStop() {
         generation.incrementAndGet()
-        super.onStop()
     }
 
     override fun onDestroy() {
