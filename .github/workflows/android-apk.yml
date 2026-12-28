@@ -14,6 +14,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: avakhan-android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -78,6 +82,11 @@ jobs:
           unzip -l "$APK" | grep -F "assets/moss_tts_onnx/MOSS-Audio-Tokenizer-Nano-ONNX/moss_audio_tokenizer_decode_shared.data"
           if unzip -l "$APK" | grep -E "moss_tts_local_(cached_step|decoder)\\.onnx|moss_audio_tokenizer_(decode_step|encode)\\.onnx|moss_audio_tokenizer_encode\\.data"; then
             echo "Unexpected unused model file found in APK"
+            exit 1
+          fi
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          if "$AAPT" dump permissions "$APK" | grep -q "android.permission.INTERNET"; then
+            echo "Offline APK unexpectedly requests INTERNET permission"
             exit 1
           fi
           mkdir -p output
