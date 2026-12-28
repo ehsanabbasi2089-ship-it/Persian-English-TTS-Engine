@@ -6,11 +6,13 @@ import android.speech.tts.SynthesisRequest
 import android.speech.tts.TextToSpeech
 import android.speech.tts.TextToSpeechService
 import android.speech.tts.Voice
+import android.util.Log
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 
 class PersianEnglishTtsService : TextToSpeechService() {
     private val generation = AtomicLong(0L)
+    @Volatile private var loadedLanguage = arrayOf("fa", "IR", "")
 
     override fun onIsLanguageAvailable(lang: String?, country: String?, variant: String?): Int =
         when (lang?.lowercase(Locale.ROOT)) {
@@ -18,10 +20,20 @@ class PersianEnglishTtsService : TextToSpeechService() {
             else -> TextToSpeech.LANG_NOT_SUPPORTED
         }
 
-    override fun onLoadLanguage(lang: String?, country: String?, variant: String?): Int =
-        onIsLanguageAvailable(lang, country, variant)
+    override fun onLoadLanguage(lang: String?, country: String?, variant: String?): Int {
+        val result = onIsLanguageAvailable(lang, country, variant)
+        if (result == TextToSpeech.LANG_AVAILABLE) {
+            val isEnglish = lang.equals("en", true) || lang.equals("eng", true)
+            loadedLanguage = arrayOf(
+                if (isEnglish) "en" else "fa",
+                country ?: if (isEnglish) "US" else "IR",
+                variant.orEmpty()
+            )
+        }
+        return result
+    }
 
-    override fun onGetLanguage(): Array<String> = arrayOf("fa", "IR", "")
+    override fun onGetLanguage(): Array<String> = loadedLanguage.copyOf()
 
     override fun onGetVoices(): List<Voice> = listOf(
         Voice("moss-bilingual", Locale.forLanguageTag("fa-IR"),
@@ -58,7 +70,7 @@ class PersianEnglishTtsService : TextToSpeechService() {
         // repeated model invocations and reset the model's bilingual prosody.
         val input = request.charSequenceText?.toString().orEmpty()
         if (input.isBlank()) {
-            callback.start(24000, AudioFormat.ENCODING_PCM_16BIT, 1)
+            callback.start(48000, AudioFormat.ENCODING_PCM_16BIT, 1)
             callback.done()
             return
         }
@@ -89,7 +101,8 @@ class PersianEnglishTtsService : TextToSpeechService() {
                 offset += count
             }
             if (cancelled()) callback.error() else callback.done()
-        } catch (_: Throwable) {
+        } catch (error: Throwable) {
+            Log.e("AvakhanTTS", "MOSS synthesis failed", error)
             callback.error()
         }
     }
