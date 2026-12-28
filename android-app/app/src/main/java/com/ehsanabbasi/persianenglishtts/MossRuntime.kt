@@ -40,7 +40,7 @@ object MossRuntime {
         val result = engine?.synthesize(
             textTokenIds = ids,
             outputFile = output,
-            voice = "Junhao",
+            voice = "Adam",
             maxFrames = 375
         ) ?: error("موتور MOSS آماده نیست.")
         val samples = readPcm16Wav(output)
