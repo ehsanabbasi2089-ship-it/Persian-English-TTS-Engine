@@ -63,8 +63,8 @@ class MainActivity : Activity() {
         layout.addView(textInput, matchWrap())
         layout.addView(actionButton("خواندن متن آزمایشی") { readSample() }, matchWrap())
         layout.addView(actionButton("آماده‌سازی موتور MOSS") { prepareVoice() }, matchWrap())
-        layout.addView(actionButton("باز کردن تنظیمات اندروید") {
-            startActivity(Intent(Settings.ACTION_SETTINGS))
+        layout.addView(actionButton("باز کردن تنظیمات تبدیل نوشتار به گفتار") {
+            startActivity(Intent(Settings.ACTION_TEXT_TO_SPEECH_SETTINGS))
         }, matchWrap())
         layout.addView(actionButton("راهنمای تنظیم موتور") {
             updateStatus("مدل صوتی همراه برنامه نصب شده و برای آماده‌سازی و خواندن متن نیازی به اینترنت نیست. در تنظیمات تبدیل نوشتار به گفتار، «آواخوان» را انتخاب کن. فارسی و انگلیسی از یک صدای مشترک استفاده می‌کنند.")
@@ -103,7 +103,8 @@ class MainActivity : Activity() {
             updateStatus("سرویس گفتار در حال آماده‌سازی است. کمی بعد دوباره تلاش کن.")
             return
         }
-        engine.setLanguage(Locale.forLanguageTag("fa-IR"))
+        val hasPersian = value.any { it in '\\u0600'..'\\u06FF' }
+        engine.setLanguage(Locale.forLanguageTag(if (hasPersian) "fa-IR" else "en-US"))
         engine.setSpeechRate(1.0f)
         val result = engine.speak(value, TextToSpeech.QUEUE_FLUSH, null, "avakhan-preview")
         if (result == TextToSpeech.ERROR) {
