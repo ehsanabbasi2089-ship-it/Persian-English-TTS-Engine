@@ -60,6 +60,30 @@ object MossRuntime {
     }
 
     @Synchronized
+    fun synthesizeStreaming(
+        context: Context,
+        text: String,
+        maxFrames: Int,
+        onPcmChunk: (Int, FloatArray) -> Unit,
+    ) {
+        require(text.isNotBlank()) { "متن خالی است." }
+        val (runtime, sentencePiece) = ensureReady(context.applicationContext)
+        val tokenizerFile = File(
+            MossModelManager.modelRoot(context),
+            "MOSS-TTS-Nano-100M-ONNX/tokenizer.model"
+        )
+        val tokenIds = sentencePiece.encode(tokenizerFile.absolutePath, text)
+        check(tokenIds.isNotEmpty()) { "توکن‌سازی متن ناموفق بود." }
+        val sampleRate = runtime.synthesizePcmStreaming(
+            tokenIds,
+            maxFrames = maxFrames.coerceIn(1, 160),
+        ) { pcm -> onPcmChunk(codecSampleRate(context), pcm) }
+        check(sampleRate > 0) { "نرخ نمونه‌برداری MOSS نامعتبر است." }
+    }
+
+    private fun codecSampleRate(context: Context): Int = 48000
+
+    @Synchronized
     fun release() {
         engine?.close()
         engine = null
