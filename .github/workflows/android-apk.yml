@@ -114,11 +114,15 @@ jobs:
           assert metadata.get("language") == "Persian,English"
           assert metadata.get("voice") == "fa"
           PY
-          for ABI in arm64-v8a armeabi-v7a x86_64; do
+          for ABI in arm64-v8a; do
             unzip -l "$APK" | grep -F "lib/$ABI/libsherpa-onnx-jni.so"
             unzip -l "$APK" | grep -F "lib/$ABI/libpiper-phonemize-jni.so"
             unzip -l "$APK" | grep -F "lib/$ABI/libonnxruntime.so"
           done
+          if unzip -l "$APK" | grep -E "lib/(armeabi-v7a|x86_64)/"; then
+            echo "Unexpected extra ABI libraries found"
+            exit 1
+          fi
           mkdir -p output
           cp "$APK" output/Avakhan-TTS-debug.apk
           sha256sum output/Avakhan-TTS-debug.apk | tee output/SHA256SUMS.txt
