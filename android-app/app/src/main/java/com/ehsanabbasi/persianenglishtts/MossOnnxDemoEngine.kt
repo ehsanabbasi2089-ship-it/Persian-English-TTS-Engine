@@ -257,6 +257,13 @@ class MossOnnxDemoEngine(
                     previousTokenSets[quantizer].add(token)
                 }
                 audioTokens += frameResult.frame
+                if (onFrames != null) {
+                    pendingFrames += frameResult.frame
+                    if (pendingFrames.size >= chunkFrames.coerceAtLeast(1)) {
+                        onFrames(pendingFrames.toList())
+                        pendingFrames.clear()
+                    }
+                }
                 OnnxTensor.createTensor(
                     env,
                     IntBuffer.wrap(audioRow),
@@ -283,13 +290,6 @@ class MossOnnxDemoEngine(
                         pastResult = outputs
                         globalHidden = nextGlobalHidden
                         pastValidLengths += 1
-                    }
-                }
-                if (onFrames != null) {
-                    pendingFrames += frameResult.frame
-                    if (pendingFrames.size >= chunkFrames.coerceAtLeast(1)) {
-                        onFrames(pendingFrames.toList())
-                        pendingFrames.clear()
                     }
                 }
             }
