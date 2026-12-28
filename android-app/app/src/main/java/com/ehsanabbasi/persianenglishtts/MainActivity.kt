@@ -1,27 +1,29 @@
 package com.ehsanabbasi.persianenglishtts
 
 import android.app.Activity
-import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.os.Bundle
 import android.provider.Settings
-import android.speech.tts.TextToSpeech
+import android.content.Intent
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.text.InputType
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
+    private val cancelled = AtomicBoolean(false)
+    @Volatile private var activeTrack: AudioTrack? = null
     private lateinit var status: TextView
     private lateinit var textInput: EditText
-    private var speech: TextToSpeech? = null
-    @Volatile private var speechReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -32,92 +34,141 @@ class MainActivity : Activity() {
             contentDescription = "تنظیم و آزمایش موتور گفتار فارسی و انگلیسی"
         }
         val title = TextView(this).apply {
-            text = "موتور گفتار فارسی و انگلیسی"
+            text = "آواخوان؛ موتور گفتار فارسی و انگلیسی"
             textSize = 23f
             gravity = Gravity.CENTER
             contentDescription = text
         }
         status = TextView(this).apply {
-            textSize = 18f
-            text = modelStatus()
+            textSize = 17f
+            text = "موتور MOSS به‌صورت آفلاین آماده‌سازی می‌شود. اولین اجرا ممکن است کمی طول بکشد."
             setPadding(0, 24, 0, 24)
-            // Avoid TalkBack live-region speech overlapping synthesized speech.
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
         }
         val inputLabel = TextView(this).apply {
             text = "متن برای تبدیل به گفتار"
             textSize = 17f
-            contentDescription = text
         }
         textInput = EditText(this).apply {
-            hint = "متن فارسی و انگلیسی را اینجا وارد کن"
+            hint = "متن فارسی و انگلیسی را وارد کن"
             minLines = 3
-            maxLines = 6
+            maxLines = 7
             gravity = Gravity.TOP or Gravity.START
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            contentDescription = "متن فارسی و انگلیسی برای خواندن"
+            contentDescription = "متن فارسی و انگلیسی برای خواندن با موتور MOSS"
         }
 
         layout.addView(title, matchWrap())
         layout.addView(status, matchWrap())
         layout.addView(inputLabel, matchWrap())
         layout.addView(textInput, matchWrap())
-        layout.addView(actionButton("خواندن متن آزمایشی") { readSample() }, matchWrap())
-        layout.addView(actionButton("آماده‌سازی صدای داخلی فارسی و انگلیسی") { prepareVoice() }, matchWrap())
-        layout.addView(actionButton("باز کردن تنظیمات اندروید") {
-            startActivity(Intent(Settings.ACTION_SETTINGS))
+        layout.addView(actionButton("آزمایش صدای آفلاین MOSS") { readText() }, matchWrap())
+        layout.addView(actionButton("توقف صدا") { stopPlayback() }, matchWrap())
+        layout.addView(actionButton("باز کردن تنظیمات تبدیل نوشتار به گفتار") {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }, matchWrap())
-        layout.addView(actionButton("راهنمای تنظیم موتور") {
-            updateStatus("پس از آماده‌سازی خودکار صدا، در تنظیمات اندروید وارد بخش مدیریت عمومی، تبدیل نوشتار به گفتار شو و «موتور گفتار فارسی و انگلیسی» را انتخاب کن. نام مسیر ممکن است در نسخه‌های مختلف سامسونگ کمی متفاوت باشد. یک مدل و یک گوینده برای هر دو زبان استفاده می‌شود.")
+        layout.addView(actionButton("راهنمای انتخاب موتور در اندروید") {
+            updateStatus("در تنظیمات گوشی وارد مدیریت عمومی، سپس تبدیل نوشتار به گفتار شو و آواخوان را به‌عنوان موتور ترجیحی انتخاب کن. نام مسیر در نسخه‌های مختلف سامسونگ ممکن است کمی متفاوت باشد.")
         }, matchWrap())
         setContentView(layout)
-        initializeSpeech()
-        prepareVoice()
     }
 
-    private fun initializeSpeech() {
-        speech = TextToSpeech(this, TextToSpeech.OnInitListener { result ->
-            runOnUiThread {
-                speechReady = result == TextToSpeech.SUCCESS
-                if (speechReady) {
-                    speech?.language = Locale.forLanguageTag("fa-IR")
-                    updateStatus(modelStatus() + "\nموتور آزمایشی آماده است.")
-                } else {
-                    updateStatus("موتور آزمایشی هنوز آماده نیست. وضعیت صدای داخلی را بررسی کن.")
-                }
-            }
-        }, packageName)
-    }
-
-    private fun readSample() {
+    private fun readText() {
         val value = textInput.text?.toString()?.trim().orEmpty()
         if (value.isEmpty()) {
-            updateStatus("ابتدا متن فارسی یا انگلیسی را وارد کن.")
+            updateStatus("ابتدا متن فارسی یا انگلیسی وارد کن.")
             return
         }
-        if (!PiperModelManager.isInstalled(this, "fa")) {
-            updateStatus("صدای داخلی هنوز در حال آماده‌سازی است. کمی صبر کن و دوباره بخوان.")
+        if (value.length > 1200) {
+            updateStatus("برای آزمایش اولیه، متن کوتاه‌تری وارد کن. خواندن متن‌های طولانی از طریق سرویس TTS انجام می‌شود.")
             return
         }
-        val engine = speech
-        if (!speechReady || engine == null) {
-            updateStatus("موتور گفتار در حال آماده‌سازی است. کمی بعد دوباره تلاش کن.")
-            return
+        stopPlayback()
+        cancelled.set(false)
+        updateStatus("در حال تولید صدا با مدل MOSS روی گوشی؛ بدون اینترنت…")
+        worker.execute {
+            try {
+                val (sampleRate, samples) = MossRuntime.synthesize(
+                    applicationContext,
+                    value,
+                    maxFrames = 375
+                )
+                if (cancelled.get()) return@execute
+                if (samples.isEmpty() || sampleRate <= 0) {
+                    throw IllegalStateException("مدل خروجی صوتی معتبری تولید نکرد.")
+                }
+                playPcm16(samples, sampleRate)
+                if (!cancelled.get()) {
+                    runOnUiThread { updateStatus("آزمایش صوتی تمام شد. موتور MOSS صدا را به‌صورت محلی تولید کرد.") }
+                }
+            } catch (error: Throwable) {
+                if (!cancelled.get()) {
+                    val message = error.message ?: error.javaClass.simpleName
+                    runOnUiThread { updateStatus("خطا در اجرای مدل MOSS: $message") }
+                }
+            }
         }
-        val languageResult = engine.setLanguage(Locale.forLanguageTag("fa-IR"))
-        if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
-            languageResult == TextToSpeech.LANG_NOT_SUPPORTED
-        ) {
-            updateStatus("موتور فارسی در دسترس نیست.")
-            return
+    }
+
+    private fun playPcm16(samples: FloatArray, sampleRate: Int) {
+        val bytes = ByteArray(samples.size * 2)
+        for (i in samples.indices) {
+            val value = (samples[i].coerceIn(-1f, 1f) * 32767f).toInt()
+            bytes[i * 2] = value.toByte()
+            bytes[i * 2 + 1] = (value shr 8).toByte()
         }
-        engine.setSpeechRate(1.0f)
-        val result = engine.speak(value, TextToSpeech.QUEUE_FLUSH, null, "avakhan-preview")
-        if (result == TextToSpeech.ERROR) {
-            updateStatus("خواندن متن شروع نشد. موتور را در تنظیمات تبدیل نوشتار به گفتار انتخاب کن.")
-        } else {
-            updateStatus("متن برای خواندن ارسال شد:\n" + value)
+        val minBuffer = AudioTrack.getMinBufferSize(
+            sampleRate,
+            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.ENCODING_PCM_16BIT
+        ).coerceAtLeast(8192)
+        val track = AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setSampleRate(sampleRate)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build()
+            )
+            .setBufferSizeInBytes(minBuffer)
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .build()
+        activeTrack = track
+        try {
+            track.play()
+            var offset = 0
+            while (offset < bytes.size && !cancelled.get()) {
+                val count = minOf(16 * 1024, bytes.size - offset)
+                val written = track.write(bytes, offset, count, AudioTrack.WRITE_BLOCKING)
+                if (written < 0) throw IllegalStateException("پخش صدا با خطای AudioTrack متوقف شد: $written")
+                if (written == 0) continue
+                offset += written
+            }
+            if (!cancelled.get()) {
+                while (track.playState == AudioTrack.PLAYSTATE_PLAYING && track.playbackHeadPosition.toLong() < samples.size) {
+                    Thread.sleep(25)
+                }
+            }
+        } finally {
+            try { track.pause() } catch (_: Throwable) {}
+            try { track.flush() } catch (_: Throwable) {}
+            track.release()
+            if (activeTrack === track) activeTrack = null
         }
+    }
+
+    private fun stopPlayback() {
+        cancelled.set(true)
+        val track = activeTrack
+        try { track?.pause() } catch (_: Throwable) {}
+        try { track?.flush() } catch (_: Throwable) {}
+        try { track?.stop() } catch (_: Throwable) {}
     }
 
     private fun updateStatus(message: String) {
@@ -134,35 +185,13 @@ class MainActivity : Activity() {
         }
 
     private fun matchWrap() = LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT
     ).apply { bottomMargin = 18 }
 
-    private fun prepareVoice() {
-        updateStatus("صدای فارسی و انگلیسی داخل برنامه قرار دارد؛ در حال آماده‌سازی برای استفاده…")
-        worker.execute {
-            try {
-                PiperModelManager.install(this, "fa") { message ->
-                    runOnUiThread { updateStatus(message) }
-                }
-                runOnUiThread { updateStatus(modelStatus() + "\nمی‌توانی متن را آزمایش کنی.") }
-            } catch (error: Throwable) {
-                runOnUiThread {
-                    updateStatus("آماده‌سازی صدای داخلی ناموفق بود: " + (error.message ?: "خطای نامشخص"))
-                }
-            }
-        }
-    }
-
-    private fun modelStatus(): String {
-        val installed = PiperModelManager.isInstalled(this, "fa")
-        val state = if (installed) "آماده" else "در حال آماده‌سازی"
-        return "وضعیت صدای واحد رضا ابراهیم\nفارسی و انگلیسی: " + state
-    }
-
     override fun onDestroy() {
-        speech?.stop()
-        speech?.shutdown()
-        worker.shutdown()
+        stopPlayback()
+        worker.shutdownNow()
         super.onDestroy()
     }
 }
