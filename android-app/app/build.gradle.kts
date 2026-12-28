@@ -6,7 +6,6 @@ plugins {
 android {
     namespace = "com.ehsanabbasi.persianenglishtts"
     compileSdk = 35
-    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.ehsanabbasi.persianenglishtts"
