@@ -18,8 +18,6 @@ class PersianEnglishTtsService : TextToSpeechService() {
 
     override fun onCreate() {
         super.onCreate()
-        // Load the large offline model and create ONNX sessions before the first
-        // utterance whenever Android starts the TTS service early enough.
         warmupExecutor.execute {
             try {
                 MossRuntime.prepare(applicationContext)
@@ -82,8 +80,8 @@ class PersianEnglishTtsService : TextToSpeechService() {
         val current = generation.incrementAndGet()
         fun cancelled() = generation.get() != current
 
-        // Keep the exact utterance intact: splitting it can trigger multiple
-        // expensive model runs and can damage bilingual pronunciation.
+        // Keep the complete utterance intact. MOSS generates audio frames
+        // autoregressively and the codec now decodes those frames incrementally.
         val input = request.charSequenceText?.toString().orEmpty()
         if (input.isBlank()) {
             callback.start(48000, AudioFormat.ENCODING_PCM_16BIT, 1)
@@ -96,33 +94,19 @@ class PersianEnglishTtsService : TextToSpeechService() {
                 callback.error()
                 return
             }
-            // Generate and deliver bounded text segments one at a time. The previous
-            // implementation waited for the entire utterance before callback.start(),
-            // so TalkBack received no audio until every frame had been generated.
-            val segments = splitForStreaming(input)
             var audioStarted = false
             var outputSampleRate = 0
             val maxChunk = (callback.maxBufferSize.coerceAtLeast(2) / 2) * 2
 
-            for (segment in segments) {
-                if (cancelled()) {
-                    callback.error()
-                    return
-                }
-                val (sampleRate, pcm) = MossRuntime.synthesize(
-                    applicationContext, segment, maxFrames = 160
-                )
-                if (sampleRate <= 0 || pcm.isEmpty()) {
-                    callback.error()
-                    return
-                }
+            MossRuntime.synthesizeStreaming(applicationContext, input, maxFrames = 160) { sampleRate, pcm ->
+                if (cancelled()) return@synthesizeStreaming
+                if (sampleRate <= 0 || pcm.isEmpty()) return@synthesizeStreaming
                 if (!audioStarted) {
                     outputSampleRate = sampleRate
                     callback.start(outputSampleRate, AudioFormat.ENCODING_PCM_16BIT, 1)
                     audioStarted = true
                 } else if (sampleRate != outputSampleRate) {
-                    callback.error()
-                    return
+                    throw IllegalStateException("MOSS sample rate changed during streaming")
                 }
 
                 val bytes = toPcm16(pcm)
@@ -130,58 +114,17 @@ class PersianEnglishTtsService : TextToSpeechService() {
                 while (offset < bytes.size && !cancelled()) {
                     val count = minOf(maxChunk, bytes.size - offset)
                     if (callback.audioAvailable(bytes, offset, count) != TextToSpeech.SUCCESS) {
-                        callback.error()
-                        return
+                        throw IllegalStateException("Android rejected a streamed audio buffer")
                     }
                     offset += count
                 }
             }
+
             if (cancelled() || !audioStarted) callback.error() else callback.done()
         } catch (error: Throwable) {
-            Log.e("AvakhanTTS", "MOSS synthesis failed", error)
+            Log.e("AvakhanTTS", "MOSS streaming synthesis failed", error)
             callback.error()
         }
-    }
-
-    /**
-     * Keep sentence boundaries where possible, but cap each inference request so
-     * long paragraphs can start playing before the full paragraph is synthesized.
-     */
-    private fun splitForStreaming(text: String, maxChars: Int = 120): List<String> {
-        val sentences = text.trim().split(Regex("(?<=[.!?؟؛۔])\\s+"))
-            .filter { it.isNotBlank() }
-        val result = ArrayList<String>()
-        for (sentence in sentences) {
-            if (sentence.length <= maxChars) {
-                result += sentence
-                continue
-            }
-            val words = sentence.split(Regex("\\s+"))
-            var current = StringBuilder()
-            for (word in words) {
-                if (current.isNotEmpty() && current.length + 1 + word.length > maxChars) {
-                    result += current.toString()
-                    current = StringBuilder()
-                }
-                if (word.length > maxChars) {
-                    if (current.isNotEmpty()) {
-                        result += current.toString()
-                        current = StringBuilder()
-                    }
-                    var start = 0
-                    while (start < word.length) {
-                        val end = minOf(start + maxChars, word.length)
-                        result += word.substring(start, end)
-                        start = end
-                    }
-                } else {
-                    if (current.isNotEmpty()) current.append(' ')
-                    current.append(word)
-                }
-            }
-            if (current.isNotEmpty()) result += current.toString()
-        }
-        return result.ifEmpty { listOf(text.trim()) }
     }
 
     private fun toPcm16(samples: FloatArray): ByteArray {
