@@ -1,6 +1,6 @@
 # Avakhan MOSS-TTS-Nano migration
 
-Status: migration branch only; the current main branch is the legacy Piper implementation.
+Status: migration branch only; the current main branch is the legacy Piper implementation. The upstream MOSS Android ONNX engine source has now been copied into this branch as a baseline, and ONNX Runtime 1.20.0 has been added to the app dependencies. The baseline is not yet wired to the system TTS service.
 
 ## Existing Android app
 - The project already has a real Android `TextToSpeechService` registered in the manifest.
@@ -29,7 +29,7 @@ Use **MOSS-TTS-Nano ONNX**, not the larger MOSS-TTS 1.7B/4B/8B variants.
 The official Android sample keeps the model files outside the APK. This project requires a self-contained offline install, so model/tokenizer/runtime packaging must be designed deliberately. A compressed asset archive can reduce download packaging overhead but does not reduce the installed model footprint. Measure actual model and codec sizes before choosing APK assets or a bundled offline model pack. Do not promise a small APK before those measurements.
 
 ## Implementation order
-1. Import the upstream Android ONNX smoke example into a separate package and preserve it as a baseline.
+1. DONE: Import the upstream Android ONNX engine source into a separate package and add ONNX Runtime 1.20.0. The sample still needs a model pack and an execution test.
 2. Obtain matching TTS and audio-tokenizer ONNX artifacts; pin exact revisions and verify checksums/licences.
 3. Integrate SentencePiece on Android and verify Persian, English and mixed-script token IDs against the official Python tokenizer.
 4. Adapt the ONNX runtime to return PCM chunks rather than only writing a WAV file.
