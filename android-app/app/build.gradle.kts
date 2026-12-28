@@ -11,8 +11,8 @@ android {
         applicationId = "com.ehsanabbasi.persianenglishtts"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.2.0"
+        versionCode = 4
+        versionName = "0.3.0"
         // The target phone (Samsung S24 FE) uses 64-bit ARM.
         // Excluding unused ABIs removes duplicate native runtimes from this APK.
         ndk {
