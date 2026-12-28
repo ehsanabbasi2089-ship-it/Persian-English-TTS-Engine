@@ -68,6 +68,7 @@ jobs:
           test -s "$APK"
           unzip -l "$APK" | grep -F "assets/moss_tts_onnx/MOSS-TTS-Nano-100M-ONNX/tokenizer.model"
           unzip -l "$APK" | grep -F "assets/moss_tts_onnx/MOSS-Audio-Tokenizer-Nano-ONNX/moss_audio_tokenizer_decode_full.onnx"
+          unzip -l "$APK" | grep -F "assets/moss_tts_onnx/MOSS-Audio-Tokenizer-Nano-ONNX/moss_audio_tokenizer_decode_step.onnx"
           unzip -l "$APK" | grep -F "lib/arm64-v8a/libmoss_sentencepiece_jni.so"
           unzip -l "$APK" | grep -F "lib/arm64-v8a/libonnxruntime.so"
           mkdir -p output
