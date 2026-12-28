@@ -1,24 +1,29 @@
 # Avakhan Android TTS
 
-This is the native Android implementation of the Persian/English TTS engine.
+آواخوان یک موتور تبدیل نوشتار به گفتار اندروید با پشتیبانی از درخواست‌های فارسی و انگلیسی است.
 
-## Voice model
+## موتور و صدا
 
-- One bilingual Piper VITS model: Reza And Ibrahim.
-- Model source: rhasspy/piper-voices, pinned to revision `8fe4400ed5491c9af2717f5814a6b1867b3b2a45`.
-- Model file: `fa_en-rezahedayatfar-ibrahimwalk-medium.onnx`.
-- The ONNX file is SHA-256 verified before installation.
-- Persian segments use the `fa` phonemizer voice; English segments use `en-us`.
-- The model card credits RezaHedayatfar, IbrahimWalk, and trainer Ali Mahmoudi; the model card declares CC0.
+- موتور صوتی: MOSS TTS Nano ONNX به‌همراه رمزگشای صوتی MOSS.
+- یک صدای مرجع داخلی MOSS برای هر دو زبان استفاده می‌شود؛ ورودی‌های فارسی و انگلیسی به همان هویت گوینده هدایت می‌شوند.
+- برای سازگاری اندروید، سرویس دو ورودی زبان‌محور فارسی و انگلیسی معرفی می‌کند؛ هر دو از یک صدای مرجع مشترک استفاده می‌کنند.
+- وزن‌های مدل داخل APK قرار دارند و در اولین اجرا به فضای خصوصی برنامه کپی می‌شوند؛ برای دریافت مدل یا خواندن متن اینترنت لازم نیست.
+- فایل‌های مدل مربوط به شاخه‌های رمزگذاری و رمزگشاییِ استفاده‌نشده از APK حذف شده‌اند تا حجم نصب کاهش یابد.
 
-## Build
+## ساخت
 
-GitHub Actions workflow: `.github/workflows/android-apk.yml`.
+Workflow: `.github/workflows/android-apk.yml`
 
-It builds an installable debug APK for Android using the repository's native Android project. The APK is an installation/test build, not a Play Store release.
+- خروجی فعلی یک APK آزمایشی (debug) برای دستگاه‌های `arm64-v8a` است.
+- نسخهٔ فعلی: `0.5.1`.
+- حداقل نسخهٔ اندروید: API 26.
+- APK قبل از انتشار، از نظر وجود وزن‌های اصلی مدل و نبود فایل‌های مدلِ حذف‌شده بررسی می‌شود.
 
-## Current limitations
+## موارد نیازمند آزمون روی گوشی
 
-- The model is bundled inside the APK from a pinned upstream source and copied to app-private storage on first launch; synthesis is offline.
-- Mixed-script segmentation and native TextToSpeechService integration are implemented in the Android source.
-- Hardware testing with TalkBack and Samsung devices is still required before describing this build as production-ready.
+- صحت تلفظ فارسی، انگلیسی و متن‌های ترکیبی.
+- کیفیت و ثبات صدای مشترک در هر دو زبان.
+- زمان آماده‌سازی اولیه، مصرف حافظه و سرعت تولید گفتار.
+- انتخاب موتور در تنظیمات Android TTS و عملکرد TalkBack روی دستگاه واقعی.
+
+این پروژه هنوز روی گوشی واقعی و با TalkBack اعتبارسنجی نشده است؛ موفقیت ساخت APK به‌تنهایی به معنی تأیید کیفیت گفتار یا سازگاری کامل دستگاه نیست.
