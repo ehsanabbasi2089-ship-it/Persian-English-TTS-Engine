@@ -424,8 +424,10 @@ class MossOnnxDemoEngine(
     }
 
     companion object {
-        // Four frames balance first-audio latency and per-call ONNX overhead.
-        private const val STREAM_CODEC_CHUNK_FRAMES = 4
+        // Emit each generated frame immediately so the first audio is not held
+        // back while the autoregressive model generates a four-frame batch.
+        // The streaming codec preserves its state across these single-frame calls.
+        private const val STREAM_CODEC_CHUNK_FRAMES = 1
 
         private fun resolveManifestPath(modelRoot: File): File {
             val candidates = listOf(
