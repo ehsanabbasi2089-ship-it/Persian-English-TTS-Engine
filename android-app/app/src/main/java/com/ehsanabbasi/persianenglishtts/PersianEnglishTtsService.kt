@@ -10,22 +10,20 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 
 class PersianEnglishTtsService : TextToSpeechService() {
-    // Every new request and every stop invalidates callbacks from older requests.
     private val synthesisGeneration = AtomicLong(0L)
 
-    override fun onIsLanguageAvailable(lang: String?, country: String?, variant: String?): Int {
-        return when (lang?.lowercase(Locale.ROOT)) {
+    override fun onIsLanguageAvailable(lang: String?, country: String?, variant: String?): Int =
+        when (lang?.lowercase(Locale.ROOT)) {
             "fa", "fas", "per", "en", "eng" -> TextToSpeech.LANG_AVAILABLE
             else -> TextToSpeech.LANG_NOT_SUPPORTED
         }
-    }
 
     override fun onLoadLanguage(lang: String?, country: String?, variant: String?): Int =
         onIsLanguageAvailable(lang, country, variant)
 
     override fun onGetLanguage(): Array<String> = arrayOf("fa", "IR", "")
 
-    // One selectable voice identity is shared by the Persian and English models.
+    // A single selectable speaker identity and one bilingual acoustic model.
     override fun onGetVoices(): List<Voice> = listOf(
         Voice(
             "reza-ibrahim-bilingual",
@@ -38,8 +36,7 @@ class PersianEnglishTtsService : TextToSpeechService() {
     )
 
     override fun onIsValidVoiceName(voiceName: String?): Int =
-        if (voiceName == "reza-ibrahim-bilingual") TextToSpeech.SUCCESS
-        else TextToSpeech.ERROR
+        if (voiceName == "reza-ibrahim-bilingual") TextToSpeech.SUCCESS else TextToSpeech.ERROR
 
     override fun onLoadVoice(voiceName: String?): Int =
         if (onIsValidVoiceName(voiceName) == TextToSpeech.SUCCESS) {
@@ -88,31 +85,48 @@ class PersianEnglishTtsService : TextToSpeechService() {
 
             val requestedRate = request.speechRate.takeIf { it > 0 } ?: 100
             val rate = (requestedRate / 100f).coerceIn(0.5f, 2.0f)
-            for ((language, segment) in runs) {
+
+            for ((language, scriptRun) in runs) {
                 if (isCancelled()) {
                     callback.error()
                     return
                 }
-                if (segment.isBlank()) continue
-
-                PiperRuntime.generate(
-                    applicationContext,
-                    segment,
-                    language,
-                    rate
-                ) { samples ->
-                    if (isCancelled()) return@generate 0
-                    val bytes = toPcm16(samples)
-                    val rawChunkSize = callback.maxBufferSize.coerceAtLeast(2)
-                    val maxChunkSize = rawChunkSize - (rawChunkSize % 2)
-                    var offset = 0
-                    while (offset < bytes.size && !isCancelled()) {
-                        val count = minOf(maxChunkSize, bytes.size - offset)
-                        val result = callback.audioAvailable(bytes, offset, count)
-                        if (result != TextToSpeech.SUCCESS) return@generate 0
-                        offset += count
+                for (sentence in splitForProsody(scriptRun)) {
+                    if (isCancelled()) {
+                        callback.error()
+                        return
                     }
-                    if (isCancelled()) 0 else 1
+                    if (sentence.isBlank()) continue
+
+                    PiperRuntime.generate(
+                        applicationContext,
+                        sentence,
+                        language,
+                        rate
+                    ) { samples ->
+                        if (isCancelled()) return@generate 0
+                        val bytes = toPcm16(samples)
+                        val rawChunkSize = callback.maxBufferSize.coerceAtLeast(2)
+                        val maxChunkSize = rawChunkSize - (rawChunkSize % 2)
+                        var offset = 0
+                        while (offset < bytes.size && !isCancelled()) {
+                            val count = minOf(maxChunkSize, bytes.size - offset)
+                            val result = callback.audioAvailable(bytes, offset, count)
+                            if (result != TextToSpeech.SUCCESS) return@generate 0
+                            offset += count
+                        }
+                        if (isCancelled()) 0 else 1
+                    }
+
+                    if (isCancelled()) {
+                        callback.error()
+                        return
+                    }
+                    val pauseMs = pauseAfter(sentence)
+                    if (pauseMs > 0 && !sendSilence(callback, pauseMs, ::isCancelled)) {
+                        callback.error()
+                        return
+                    }
                 }
             }
 
@@ -120,6 +134,40 @@ class PersianEnglishTtsService : TextToSpeechService() {
         } catch (_: Throwable) {
             callback.error()
         }
+    }
+
+    // Keep punctuation attached to its sentence so the bilingual model can use it
+    // for sentence-level intonation; explicit pauses make punctuation audible too.
+    private fun splitForProsody(text: String): List<String> =
+        Regex("(?<=[,،;؛:!?؟.])\\s+|\\n+")
+            .split(text)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+
+    private fun pauseAfter(sentence: String): Int =
+        when (sentence.trimEnd().lastOrNull()) {
+            ',', '،', ';', '؛', ':' -> 130
+            '?', '؟' -> 320
+            '!', '！' -> 300
+            '.', '۔' -> 250
+            else -> 0
+        }
+
+    private fun sendSilence(
+        callback: SynthesisCallback,
+        durationMs: Int,
+        isCancelled: () -> Boolean
+    ): Boolean {
+        val totalBytes = 22050 * 2 * durationMs / 1000
+        val maxChunk = (callback.maxBufferSize.coerceAtLeast(2) / 2) * 2
+        val silence = ByteArray(minOf(totalBytes, maxChunk).coerceAtLeast(2))
+        var remaining = totalBytes
+        while (remaining > 0 && !isCancelled()) {
+            val count = minOf(remaining, silence.size)
+            if (callback.audioAvailable(silence, 0, count) != TextToSpeech.SUCCESS) return false
+            remaining -= count
+        }
+        return !isCancelled()
     }
 
     private fun splitByScript(text: String, fallback: String): List<Pair<String, String>> {
