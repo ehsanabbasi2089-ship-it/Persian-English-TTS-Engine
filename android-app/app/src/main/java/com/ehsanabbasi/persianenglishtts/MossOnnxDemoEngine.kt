@@ -38,7 +38,12 @@ class MossOnnxDemoEngine(
     private val prefillSession = createSession(File(ttsDir, ttsMeta.files.prefill))
     private val decodeSession = createSession(File(ttsDir, ttsMeta.files.decodeStep))
     private val localFixedFrameSession = createSession(File(ttsDir, ttsMeta.files.localFixedSampledFrame))
-    private val codecDecodeSession = createSession(File(codecDir, codecMeta.files.decodeFull))
+    // The Android TTS service always uses the streaming decoder. Defer loading
+    // the full-utterance codec graph until a demo/non-streaming call needs it.
+    private val codecDecodeSessionLazy = lazy {
+        createSession(File(codecDir, codecMeta.files.decodeFull))
+    }
+    private val codecDecodeSession by codecDecodeSessionLazy
     private val streamingCodecDecoder = MossStreamingCodecDecoder(
         codecDir, codecMetaPath, env, sessionOptions, manifest.ttsConfig.nVq
     )
@@ -123,7 +128,7 @@ class MossOnnxDemoEngine(
 
     override fun close() {
         streamingCodecDecoder.close()
-        codecDecodeSession.close()
+        if (codecDecodeSessionLazy.isInitialized()) codecDecodeSession.close()
         localFixedFrameSession.close()
         decodeSession.close()
         prefillSession.close()
