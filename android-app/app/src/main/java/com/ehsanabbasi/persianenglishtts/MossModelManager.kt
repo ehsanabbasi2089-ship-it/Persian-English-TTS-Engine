@@ -37,6 +37,7 @@ object MossModelManager {
             File(tts, "moss_tts_local_fixed_sampled_frame.onnx"),
             File(codec, "codec_browser_onnx_meta.json"),
             File(codec, "moss_audio_tokenizer_decode_full.onnx"),
+            File(codec, "moss_audio_tokenizer_decode_step.onnx"),
             File(codec, "moss_audio_tokenizer_decode_shared.data")
         )
         if (marker.isFile && required.all { it.isFile && it.length() > 0L }) return
