@@ -64,8 +64,8 @@ class MainActivity : Activity() {
         layout.addView(textInput, matchWrap())
         layout.addView(actionButton("آزمایش صدای آفلاین MOSS") { readText() }, matchWrap())
         layout.addView(actionButton("توقف صدا") { stopPlayback() }, matchWrap())
-        layout.addView(actionButton("باز کردن تنظیمات تبدیل نوشتار به گفتار") {
-            startActivity(Intent(Settings.ACTION_TEXT_TO_SPEECH_SETTINGS))
+        layout.addView(actionButton("باز کردن تنظیمات گوشی") {
+            startActivity(Intent(Settings.ACTION_SETTINGS))
         }, matchWrap())
         layout.addView(actionButton("راهنمای انتخاب موتور در اندروید") {
             updateStatus("در تنظیمات گوشی وارد مدیریت عمومی، سپس تبدیل نوشتار به گفتار شو و آواخوان را به‌عنوان موتور ترجیحی انتخاب کن. نام مسیر در نسخه‌های مختلف سامسونگ ممکن است کمی متفاوت باشد.")
