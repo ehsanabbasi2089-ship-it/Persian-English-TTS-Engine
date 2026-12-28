@@ -11,10 +11,9 @@ android {
         applicationId = "com.ehsanabbasi.persianenglishtts"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.3.1"
-        // The target phone (Samsung S24 FE) uses 64-bit ARM.
-        // Excluding unused ABIs removes duplicate native runtimes from this APK.
+        versionCode = 6
+        versionName = "0.4.0"
+        // The target phone uses 64-bit ARM; omit unused native ABIs.
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
@@ -33,10 +32,6 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
-    implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v2.0.4")
-    implementation("com.github.csukuangfj.piper-phonemize:piper-phonemize:v1.6.1")
-
-    // MOSS Android inference and pure-Java SentencePiece tokenizer.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     implementation("io.github.eix128:sentencepiece4j:1.0.2")
 }
