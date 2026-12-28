@@ -91,7 +91,7 @@ class MainActivity : Activity() {
                 val (sampleRate, samples) = MossRuntime.synthesize(
                     applicationContext,
                     value,
-                    maxFrames = 375
+                    maxFrames = 160
                 )
                 if (generation.get() != requestId) return@execute
                 if (samples.isEmpty() || sampleRate <= 0) {
