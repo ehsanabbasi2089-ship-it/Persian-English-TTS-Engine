@@ -113,7 +113,9 @@ class MossOnnxDemoEngine(
                     val pcm = stream.decode(frames)
                     if (pcm.isNotEmpty()) onPcmChunk(codecMeta.codecConfig.sampleRate, pcm)
                 },
-                chunkFrames = 1,
+                // Decode four generated frames per codec invocation. This amortizes
+                // ONNX/KV-cache overhead while keeping the first audio chunk small.
+                chunkFrames = STREAM_CODEC_CHUNK_FRAMES,
             )
         }
         return codecMeta.codecConfig.sampleRate
@@ -234,7 +236,10 @@ class MossOnnxDemoEngine(
         val pendingFrames = ArrayList<IntArray>()
         val rowWidth = cfg.nVq + 1
         val cappedMaxFrames = maxFrames.coerceAtMost(manifest.generationDefaults.maxNewFrames)
-        val previousTokenSets = Array(cfg.nVq) { HashSet<Int>() }
+        val audioCodebookSize = cfg.audioCodebookSizes.firstOrNull() ?: 1024
+        // Keep the repetition mask between frames instead of rebuilding it by
+        // walking every HashSet on every autoregressive step.
+        val repetitionSeenMask = IntArray(cfg.nVq * audioCodebookSize)
         val decodePastInputNames = ttsMeta.onnx.decodeInputNames.drop(2)
         val decodePresentOutputNames = ttsMeta.onnx.decodeOutputNames.drop(1)
         val random = java.util.Random(seed)
@@ -244,7 +249,7 @@ class MossOnnxDemoEngine(
 
         try {
             for (step in 0 until cappedMaxFrames) {
-                val frameResult = runLocalFixedSampledFrame(globalHidden, previousTokenSets, random)
+                val frameResult = runLocalFixedSampledFrame(globalHidden, repetitionSeenMask, random)
                 if (!frameResult.shouldContinue) {
                     break
                 }
@@ -254,7 +259,9 @@ class MossOnnxDemoEngine(
                 for (quantizer in 0 until cfg.nVq) {
                     val token = frameResult.frame[quantizer]
                     audioRow[quantizer + 1] = token
-                    previousTokenSets[quantizer].add(token)
+                    if (token in 0 until audioCodebookSize) {
+                        repetitionSeenMask[quantizer * audioCodebookSize + token] = 1
+                    }
                 }
                 audioTokens += frameResult.frame
                 if (onFrames != null) {
@@ -303,19 +310,13 @@ class MossOnnxDemoEngine(
 
     private fun runLocalFixedSampledFrame(
         globalHidden: OnnxTensor,
-        previousTokenSets: Array<HashSet<Int>>,
+        repetitionSeenMask: IntArray,
         random: java.util.Random,
     ): LocalFrameResult {
         val cfg = manifest.ttsConfig
         val audioCodebookSize = cfg.audioCodebookSizes.firstOrNull() ?: 1024
-        val seenMask = IntArray(cfg.nVq * audioCodebookSize)
-        for (channelIndex in previousTokenSets.indices) {
-            val channelOffset = channelIndex * audioCodebookSize
-            for (tokenId in previousTokenSets[channelIndex]) {
-                if (tokenId in 0 until audioCodebookSize) {
-                    seenMask[channelOffset + tokenId] = 1
-                }
-            }
+        require(repetitionSeenMask.size == cfg.nVq * audioCodebookSize) {
+            "Unexpected repetition mask size"
         }
         val assistantRandom = floatArrayOf(random.nextDouble().coerceIn(1e-6, 1.0 - 1e-6).toFloat())
         val audioRandom = FloatArray(cfg.nVq) {
@@ -323,7 +324,7 @@ class MossOnnxDemoEngine(
         }
         OnnxTensor.createTensor(
             env,
-            IntBuffer.wrap(seenMask),
+            IntBuffer.wrap(repetitionSeenMask),
             longArrayOf(1, cfg.nVq.toLong(), audioCodebookSize.toLong()),
         ).use { seenTensor ->
             OnnxTensor.createTensor(env, FloatBuffer.wrap(assistantRandom), longArrayOf(1)).use { assistantTensor ->
@@ -490,6 +491,11 @@ class MossOnnxDemoEngine(
         private fun OnnxTensor.intArrayValue(): IntArray {
             return flattenIntTensorValue(value)
         }
+    }
+
+    companion object {
+        // Four frames balance first-audio latency and per-call ONNX overhead.
+        private const val STREAM_CODEC_CHUNK_FRAMES = 4
     }
 
     private data class InputRows(val inputIds: Array<IntArray>, val attentionMask: IntArray)
