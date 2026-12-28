@@ -16,9 +16,6 @@ android {
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
-    androidResources {
-        noCompress += listOf("onnx", "data", "model")
-    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
