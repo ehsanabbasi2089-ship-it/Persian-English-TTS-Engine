@@ -77,11 +77,9 @@ object MossRuntime {
         val sampleRate = runtime.synthesizePcmStreaming(
             tokenIds,
             maxFrames = maxFrames.coerceIn(1, 160),
-        ) { pcm -> onPcmChunk(codecSampleRate(context), pcm) }
+        ) { rate, pcm -> onPcmChunk(rate, pcm) }
         check(sampleRate > 0) { "نرخ نمونه‌برداری MOSS نامعتبر است." }
     }
-
-    private fun codecSampleRate(context: Context): Int = 48000
 
     @Synchronized
     fun release() {
