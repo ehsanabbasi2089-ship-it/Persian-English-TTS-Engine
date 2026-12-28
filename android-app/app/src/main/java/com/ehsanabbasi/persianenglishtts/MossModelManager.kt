@@ -104,7 +104,16 @@ object MossModelManager {
             URLEncoder.encode(it, "UTF-8").replace("+", "%20")
         }
         val temporary = File(target.parentFile, target.name + ".part")
-        val offset = if (temporary.isFile) temporary.length() else 0L
+        var offset = if (temporary.isFile) temporary.length() else 0L
+        if (expectedSize > 0L && offset == expectedSize) {
+            if (target.exists()) target.delete()
+            check(temporary.renameTo(target)) { "ذخیره فایل ${target.name} ناموفق بود." }
+            return
+        }
+        if (expectedSize > 0L && offset > expectedSize) {
+            temporary.delete()
+            offset = 0L
+        }
         val connection = (URL("https://huggingface.co/$repo/resolve/main/$encodedPath")
             .openConnection() as HttpURLConnection).apply {
             connectTimeout = 30000
