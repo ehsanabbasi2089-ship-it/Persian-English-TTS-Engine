@@ -26,10 +26,18 @@ object MossRuntime {
         }
 
         val sentencePiece = MossSentencePieceTokenizer()
-        val onnxEngine = MossOnnxDemoEngine(root, app.cacheDir, cpuThreads = 2)
+        // Four intra-op threads are a better starting point for modern
+        // multi-core phones than the previous two-thread configuration.
+        val onnxEngine = MossOnnxDemoEngine(root, app.cacheDir, cpuThreads = 4)
         tokenizer = sentencePiece
         engine = onnxEngine
         return onnxEngine to sentencePiece
+    }
+
+    /** Preload assets and create ONNX sessions before the first speech request. */
+    @Synchronized
+    fun prepare(context: Context) {
+        ensureReady(context.applicationContext)
     }
 
     @Synchronized
@@ -43,7 +51,10 @@ object MossRuntime {
         val tokenIds = sentencePiece.encode(tokenizerFile.absolutePath, text)
         check(tokenIds.isNotEmpty()) { "توکن‌سازی متن ناموفق بود." }
 
-        val (sampleRate, pcm) = runtime.synthesizePcm(tokenIds, maxFrames = maxFrames)
+        val (sampleRate, pcm) = runtime.synthesizePcm(
+            tokenIds,
+            maxFrames = maxFrames.coerceIn(1, 160)
+        )
         check(sampleRate > 0 && pcm.isNotEmpty()) { "مدل MOSS خروجی صوتی معتبر تولید نکرد." }
         return sampleRate to pcm
     }
