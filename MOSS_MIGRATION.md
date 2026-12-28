@@ -45,3 +45,11 @@ The official Android sample keeps the model files outside the APK. This project 
 - Android sample README: https://github.com/OpenMOSS/MOSS-TTS-Nano/blob/main/examples/android_onnx_runtime/README.md
 - Model ONNX files: https://huggingface.co/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX
 - Audio tokenizer ONNX files: https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX
+
+
+## Build diagnostics (2026-12-28)
+- Added `.github/workflows/moss-android-build.yml` to run a Kotlin compile check independently of APK native-library packaging.
+- The full APK workflow currently fails at `:app:mergeDebugNativeLibs`: both Sherpa-ONNX and ONNX Runtime 1.20.0 contribute `lib/arm64-v8a/libonnxruntime.so`. Do not mask this with an arbitrary `pickFirst`; remove the legacy Sherpa/Piper runtime only after the MOSS service replacement is ready, or pin a compatible single ONNX native runtime.
+- The Android service is still wired to `PiperRuntime`; the migration is not yet usable as a MOSS TTS engine.
+- SentencePiece is still missing on Android. The upstream Android sample explicitly leaves custom-text tokenization out of scope and requires an Android-compatible SentencePiece path. The ONNX engine currently accepts token IDs only.
+- The model and codec ONNX assets, tokenizer.model, checksum verification, service integration, and offline-device tests are still outstanding.
