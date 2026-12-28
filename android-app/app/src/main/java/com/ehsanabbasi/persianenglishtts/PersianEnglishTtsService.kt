@@ -8,11 +8,26 @@ import android.speech.tts.TextToSpeechService
 import android.speech.tts.Voice
 import android.util.Log
 import java.util.Locale
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 
 class PersianEnglishTtsService : TextToSpeechService() {
     private val generation = AtomicLong(0L)
+    private val warmupExecutor = Executors.newSingleThreadExecutor()
     @Volatile private var loadedLanguage = arrayOf("fa", "IR", "")
+
+    override fun onCreate() {
+        super.onCreate()
+        // Load the large offline model and create ONNX sessions before the first
+        // utterance whenever Android starts the TTS service early enough.
+        warmupExecutor.execute {
+            try {
+                MossRuntime.prepare(applicationContext)
+            } catch (error: Throwable) {
+                Log.e("AvakhanTTS", "MOSS warm-up failed; it will retry on demand", error)
+            }
+        }
+    }
 
     override fun onIsLanguageAvailable(lang: String?, country: String?, variant: String?): Int =
         when (lang?.lowercase(Locale.ROOT)) {
@@ -57,6 +72,7 @@ class PersianEnglishTtsService : TextToSpeechService() {
 
     override fun onDestroy() {
         generation.incrementAndGet()
+        warmupExecutor.shutdownNow()
         MossRuntime.release()
         super.onDestroy()
     }
@@ -66,8 +82,8 @@ class PersianEnglishTtsService : TextToSpeechService() {
         val current = generation.incrementAndGet()
         fun cancelled() = generation.get() != current
 
-        // Preserve the entire utterance: script/punctuation splitting caused
-        // repeated model invocations and reset the model's bilingual prosody.
+        // Keep the exact utterance intact: splitting it can trigger multiple
+        // expensive model runs and can damage bilingual pronunciation.
         val input = request.charSequenceText?.toString().orEmpty()
         if (input.isBlank()) {
             callback.start(48000, AudioFormat.ENCODING_PCM_16BIT, 1)
@@ -80,8 +96,10 @@ class PersianEnglishTtsService : TextToSpeechService() {
                 callback.error()
                 return
             }
+            // The official Android smoke example uses 160 frames. The former
+            // 375-frame ceiling allowed unnecessarily long trailing generation.
             val (sampleRate, pcm) = MossRuntime.synthesize(
-                applicationContext, input, maxFrames = 375
+                applicationContext, input, maxFrames = 160
             )
             if (cancelled() || sampleRate <= 0 || pcm.isEmpty()) {
                 callback.error()
