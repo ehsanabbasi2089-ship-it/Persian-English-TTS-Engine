@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -74,7 +74,17 @@ jobs:
           cp "$APK" output/Avakhan-MOSS-optimized.apk
           sha256sum output/Avakhan-MOSS-optimized.apk | tee output/SHA256SUMS.txt
           ls -lh output
-      - name: Upload APK
+      - name: Publish public GitHub release with direct APK asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: avakhan-build-${{ github.run_number }}
+          name: Avakhan MOSS APK build ${{ github.run_number }}
+          body: "Offline MOSS-TTS-Nano Android APK. Download the APK asset below."
+          files: |
+            output/Avakhan-MOSS-optimized.apk
+            output/SHA256SUMS.txt
+          make_latest: true
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Avakhan-MOSS-optimized
