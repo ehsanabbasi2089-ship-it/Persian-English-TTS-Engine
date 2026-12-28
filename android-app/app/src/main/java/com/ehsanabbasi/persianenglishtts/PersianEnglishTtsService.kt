@@ -158,7 +158,8 @@ class PersianEnglishTtsService : TextToSpeechService() {
         durationMs: Int,
         isCancelled: () -> Boolean
     ): Boolean {
-        val totalBytes = 22050 * 2 * durationMs / 1000
+        val rawTotalBytes = 22050 * 2 * durationMs / 1000
+        val totalBytes = rawTotalBytes - (rawTotalBytes % 2)
         val maxChunk = (callback.maxBufferSize.coerceAtLeast(2) / 2) * 2
         val silence = ByteArray(minOf(totalBytes, maxChunk).coerceAtLeast(2))
         var remaining = totalBytes
