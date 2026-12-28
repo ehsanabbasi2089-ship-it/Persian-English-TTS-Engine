@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 class PersianEnglishTtsService : TextToSpeechService() {
     private val synthesisGeneration = AtomicLong(0L)
+    @Volatile private var loadedLanguage = "fa"
 
     override fun onIsLanguageAvailable(lang: String?, country: String?, variant: String?): Int =
         when (lang?.lowercase(Locale.ROOT)) {
@@ -18,16 +19,34 @@ class PersianEnglishTtsService : TextToSpeechService() {
             else -> TextToSpeech.LANG_NOT_SUPPORTED
         }
 
-    override fun onLoadLanguage(lang: String?, country: String?, variant: String?): Int =
-        onIsLanguageAvailable(lang, country, variant)
+    override fun onLoadLanguage(lang: String?, country: String?, variant: String?): Int {
+        val result = onIsLanguageAvailable(lang, country, variant)
+        if (result >= TextToSpeech.LANG_AVAILABLE && lang != null) {
+            loadedLanguage = when (lang.lowercase(Locale.ROOT)) {
+                "en", "eng" -> "en"
+                else -> "fa"
+            }
+        }
+        return result
+    }
 
-    override fun onGetLanguage(): Array<String> = arrayOf("fa", "IR", "")
+    override fun onGetLanguage(): Array<String> =
+        if (loadedLanguage == "en") arrayOf("en", "US", "") else arrayOf("fa", "IR", "")
 
-    // Both languages deliberately resolve to the same MOSS speaker prompt.
+    // Android gets a locale-correct voice entry for each language, but both
+    // entries deliberately synthesize with the exact same MOSS speaker prompt.
     override fun onGetVoices(): List<Voice> = listOf(
         Voice(
-            "moss-shared-speaker",
+            "moss-shared-speaker-fa",
             Locale.forLanguageTag("fa-IR"),
+            Voice.QUALITY_HIGH,
+            Voice.LATENCY_NORMAL,
+            false,
+            emptySet()
+        ),
+        Voice(
+            "moss-shared-speaker-en",
+            Locale.forLanguageTag("en-US"),
             Voice.QUALITY_HIGH,
             Voice.LATENCY_NORMAL,
             false,
@@ -36,7 +55,11 @@ class PersianEnglishTtsService : TextToSpeechService() {
     )
 
     override fun onIsValidVoiceName(voiceName: String?): Int =
-        if (voiceName == "moss-shared-speaker") TextToSpeech.SUCCESS else TextToSpeech.ERROR
+        if (voiceName == "moss-shared-speaker-fa" || voiceName == "moss-shared-speaker-en") {
+            TextToSpeech.SUCCESS
+        } else {
+            TextToSpeech.ERROR
+        }
 
     override fun onLoadVoice(voiceName: String?): Int =
         if (onIsValidVoiceName(voiceName) == TextToSpeech.SUCCESS) {
@@ -48,7 +71,8 @@ class PersianEnglishTtsService : TextToSpeechService() {
     override fun onGetDefaultVoiceNameFor(
         lang: String?, country: String?, variant: String?
     ): String? = when (lang?.lowercase(Locale.ROOT)) {
-        "fa", "fas", "per", "en", "eng" -> "moss-shared-speaker"
+        "fa", "fas", "per" -> "moss-shared-speaker-fa"
+        "en", "eng" -> "moss-shared-speaker-en"
         else -> null
     }
 
