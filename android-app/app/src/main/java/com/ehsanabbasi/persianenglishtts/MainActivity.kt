@@ -16,11 +16,11 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 class MainActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
-    private val cancelled = AtomicBoolean(false)
+    private val generation = AtomicLong(0L)
     @Volatile private var activeTrack: AudioTrack? = null
     private lateinit var status: TextView
     private lateinit var textInput: EditText
@@ -84,7 +84,7 @@ class MainActivity : Activity() {
             return
         }
         stopPlayback()
-        cancelled.set(false)
+        val requestId = generation.incrementAndGet()
         updateStatus("در حال تولید صدا با مدل MOSS روی گوشی؛ بدون اینترنت…")
         worker.execute {
             try {
@@ -93,16 +93,16 @@ class MainActivity : Activity() {
                     value,
                     maxFrames = 375
                 )
-                if (cancelled.get()) return@execute
+                if (generation.get() != requestId) return@execute
                 if (samples.isEmpty() || sampleRate <= 0) {
                     throw IllegalStateException("مدل خروجی صوتی معتبری تولید نکرد.")
                 }
-                playPcm16(samples, sampleRate)
-                if (!cancelled.get()) {
+                playPcm16(samples, sampleRate, requestId)
+                if (generation.get() == requestId) {
                     runOnUiThread { updateStatus("آزمایش صوتی تمام شد. موتور MOSS صدا را به‌صورت محلی تولید کرد.") }
                 }
             } catch (error: Throwable) {
-                if (!cancelled.get()) {
+                if (generation.get() == requestId) {
                     val message = error.message ?: error.javaClass.simpleName
                     runOnUiThread { updateStatus("خطا در اجرای مدل MOSS: $message") }
                 }
@@ -110,7 +110,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun playPcm16(samples: FloatArray, sampleRate: Int) {
+    private fun playPcm16(samples: FloatArray, sampleRate: Int, requestId: Long) {
         val bytes = ByteArray(samples.size * 2)
         for (i in samples.indices) {
             val value = (samples[i].coerceIn(-1f, 1f) * 32767f).toInt()
@@ -143,15 +143,15 @@ class MainActivity : Activity() {
         try {
             track.play()
             var offset = 0
-            while (offset < bytes.size && !cancelled.get()) {
+            while (offset < bytes.size && generation.get() == requestId) {
                 val count = minOf(16 * 1024, bytes.size - offset)
                 val written = track.write(bytes, offset, count, AudioTrack.WRITE_BLOCKING)
                 if (written < 0) throw IllegalStateException("پخش صدا با خطای AudioTrack متوقف شد: $written")
                 if (written == 0) continue
                 offset += written
             }
-            if (!cancelled.get()) {
-                while (track.playState == AudioTrack.PLAYSTATE_PLAYING && track.playbackHeadPosition.toLong() < samples.size) {
+            if (generation.get() == requestId) {
+                while (generation.get() == requestId && track.playState == AudioTrack.PLAYSTATE_PLAYING && track.playbackHeadPosition.toLong() < samples.size) {
                     Thread.sleep(25)
                 }
             }
@@ -164,7 +164,7 @@ class MainActivity : Activity() {
     }
 
     private fun stopPlayback() {
-        cancelled.set(true)
+        generation.incrementAndGet()
         val track = activeTrack
         try { track?.pause() } catch (_: Throwable) {}
         try { track?.flush() } catch (_: Throwable) {}
