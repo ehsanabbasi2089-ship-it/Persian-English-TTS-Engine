@@ -103,7 +103,7 @@ class MainActivity : Activity() {
             updateStatus("سرویس گفتار در حال آماده‌سازی است. کمی بعد دوباره تلاش کن.")
             return
         }
-        engine.language = Locale.forLanguageTag("fa-IR")
+        engine.setLanguage(Locale.forLanguageTag("fa-IR"))
         engine.setSpeechRate(1.0f)
         val result = engine.speak(value, TextToSpeech.QUEUE_FLUSH, null, "avakhan-preview")
         if (result == TextToSpeech.ERROR) {
