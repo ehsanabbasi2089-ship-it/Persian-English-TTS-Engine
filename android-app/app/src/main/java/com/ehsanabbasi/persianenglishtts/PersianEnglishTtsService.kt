@@ -139,19 +139,21 @@ class PersianEnglishTtsService : TextToSpeechService() {
     // Keep punctuation attached to its sentence so the bilingual model can use it
     // for sentence-level intonation; explicit pauses make punctuation audible too.
     private fun splitForProsody(text: String): List<String> =
-        Regex("(?<=[,،;؛:!?؟.])\\s+|\\n+")
+        Regex("(?<=[,،;؛:!?؟.!])|\\n+")
             .split(text)
             .map { it.trim() }
             .filter { it.isNotEmpty() }
 
-    private fun pauseAfter(sentence: String): Int =
-        when (sentence.trimEnd().lastOrNull()) {
+    private fun pauseAfter(sentence: String): Int {
+        val ending = sentence.trimEnd().trimEnd { it in "”\u201c\\\"'»«)]}" }.lastOrNull()
+        return when (ending) {
             ',', '،', ';', '؛', ':' -> 130
             '?', '؟' -> 320
             '!', '！' -> 300
             '.', '۔' -> 250
             else -> 0
         }
+    }
 
     private fun sendSilence(
         callback: SynthesisCallback,
