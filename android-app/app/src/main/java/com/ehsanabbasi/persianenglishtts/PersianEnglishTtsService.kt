@@ -96,33 +96,92 @@ class PersianEnglishTtsService : TextToSpeechService() {
                 callback.error()
                 return
             }
-            // The official Android smoke example uses 160 frames. The former
-            // 375-frame ceiling allowed unnecessarily long trailing generation.
-            val (sampleRate, pcm) = MossRuntime.synthesize(
-                applicationContext, input, maxFrames = 160
-            )
-            if (cancelled() || sampleRate <= 0 || pcm.isEmpty()) {
-                callback.error()
-                return
-            }
-
-            callback.start(sampleRate, AudioFormat.ENCODING_PCM_16BIT, 1)
-            val bytes = toPcm16(pcm)
+            // Generate and deliver bounded text segments one at a time. The previous
+            // implementation waited for the entire utterance before callback.start(),
+            // so TalkBack received no audio until every frame had been generated.
+            val segments = splitForStreaming(input)
+            var audioStarted = false
+            var outputSampleRate = 0
             val maxChunk = (callback.maxBufferSize.coerceAtLeast(2) / 2) * 2
-            var offset = 0
-            while (offset < bytes.size && !cancelled()) {
-                val count = minOf(maxChunk, bytes.size - offset)
-                if (callback.audioAvailable(bytes, offset, count) != TextToSpeech.SUCCESS) {
+
+            for (segment in segments) {
+                if (cancelled()) {
                     callback.error()
                     return
                 }
-                offset += count
+                val (sampleRate, pcm) = MossRuntime.synthesize(
+                    applicationContext, segment, maxFrames = 160
+                )
+                if (sampleRate <= 0 || pcm.isEmpty()) {
+                    callback.error()
+                    return
+                }
+                if (!audioStarted) {
+                    outputSampleRate = sampleRate
+                    callback.start(outputSampleRate, AudioFormat.ENCODING_PCM_16BIT, 1)
+                    audioStarted = true
+                } else if (sampleRate != outputSampleRate) {
+                    callback.error()
+                    return
+                }
+
+                val bytes = toPcm16(pcm)
+                var offset = 0
+                while (offset < bytes.size && !cancelled()) {
+                    val count = minOf(maxChunk, bytes.size - offset)
+                    if (callback.audioAvailable(bytes, offset, count) != TextToSpeech.SUCCESS) {
+                        callback.error()
+                        return
+                    }
+                    offset += count
+                }
             }
-            if (cancelled()) callback.error() else callback.done()
+            if (cancelled() || !audioStarted) callback.error() else callback.done()
         } catch (error: Throwable) {
             Log.e("AvakhanTTS", "MOSS synthesis failed", error)
             callback.error()
         }
+    }
+
+    /**
+     * Keep sentence boundaries where possible, but cap each inference request so
+     * long paragraphs can start playing before the full paragraph is synthesized.
+     */
+    private fun splitForStreaming(text: String, maxChars: Int = 120): List<String> {
+        val sentences = text.trim().split(Regex("(?<=[.!?؟؛۔])\\s+"))
+            .filter { it.isNotBlank() }
+        val result = ArrayList<String>()
+        for (sentence in sentences) {
+            if (sentence.length <= maxChars) {
+                result += sentence
+                continue
+            }
+            val words = sentence.split(Regex("\\s+"))
+            var current = StringBuilder()
+            for (word in words) {
+                if (current.isNotEmpty() && current.length + 1 + word.length > maxChars) {
+                    result += current.toString()
+                    current = StringBuilder()
+                }
+                if (word.length > maxChars) {
+                    if (current.isNotEmpty()) {
+                        result += current.toString()
+                        current = StringBuilder()
+                    }
+                    var start = 0
+                    while (start < word.length) {
+                        val end = minOf(start + maxChars, word.length)
+                        result += word.substring(start, end)
+                        start = end
+                    }
+                } else {
+                    if (current.isNotEmpty()) current.append(' ')
+                    current.append(word)
+                }
+            }
+            if (current.isNotEmpty()) result += current.toString()
+        }
+        return result.ifEmpty { listOf(text.trim()) }
     }
 
     private fun toPcm16(samples: FloatArray): ByteArray {
