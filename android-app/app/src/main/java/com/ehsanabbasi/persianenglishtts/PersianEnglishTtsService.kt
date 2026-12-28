@@ -145,7 +145,7 @@ class PersianEnglishTtsService : TextToSpeechService() {
             .filter { it.isNotEmpty() }
 
     private fun pauseAfter(sentence: String): Int {
-        val ending = sentence.trimEnd().trimEnd { it in "”\u201c\\\"'»«)]}" }.lastOrNull()
+        val ending = sentence.trimEnd().trimEnd { it == '”' || it == '“' || it == '"' || it == '\\'' || it == '»' || it == '«' || it == ')' || it == ']' || it == '}' }.lastOrNull()
         return when (ending) {
             ',', '،', ';', '؛', ':' -> 130
             '?', '؟' -> 320
