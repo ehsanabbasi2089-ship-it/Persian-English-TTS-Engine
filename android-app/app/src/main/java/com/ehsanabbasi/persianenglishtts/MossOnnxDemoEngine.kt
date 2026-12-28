@@ -220,11 +220,17 @@ class MossOnnxDemoEngine(
                         "attention_mask" to maskTensor,
                     ),
                 )
-                return PrefillResult(
-                    globalHidden = extractLastHiddenTensor(outputs.requiredTensor("global_hidden")),
-                    pastValidLengths = seqLen,
-                    pastResult = outputs,
-                )
+                try {
+                    val hidden = extractLastHiddenTensor(outputs.requiredTensor("global_hidden"))
+                    return PrefillResult(
+                        globalHidden = hidden,
+                        pastValidLengths = seqLen,
+                        pastResult = outputs,
+                    )
+                } catch (error: Throwable) {
+                    outputs.close()
+                    throw error
+                }
             }
         }
     }
@@ -240,13 +246,25 @@ class MossOnnxDemoEngine(
         val audioTokens = ArrayList<IntArray>()
         val pendingFrames = ArrayList<IntArray>()
         val rowWidth = cfg.nVq + 1
-        val cappedMaxFrames = maxFrames.coerceAtMost(manifest.generationDefaults.maxNewFrames)
+        require(maxFrames > 0) { "maxFrames must be positive" }
+        val configuredMaxFrames = manifest.generationDefaults.maxNewFrames
+        require(configuredMaxFrames > 0) { "Model maxNewFrames must be positive" }
+        val cappedMaxFrames = minOf(maxFrames, configuredMaxFrames)
         val audioCodebookSize = cfg.audioCodebookSizes.firstOrNull() ?: 1024
+        require(cfg.nVq > 0 && cfg.audioCodebookSizes.size == cfg.nVq) {
+            "Model audio codebook configuration does not match n_vq"
+        }
+        require(cfg.audioCodebookSizes.all { it == audioCodebookSize }) {
+            "This decoder requires equal audio codebook sizes for all quantizers"
+        }
         // Keep the repetition mask between frames instead of rebuilding it by
         // walking every HashSet on every autoregressive step.
         val repetitionSeenMask = IntArray(cfg.nVq * audioCodebookSize)
         val decodePastInputNames = ttsMeta.onnx.decodeInputNames.drop(2)
         val decodePresentOutputNames = ttsMeta.onnx.decodeOutputNames.drop(1)
+        require(decodePastInputNames.size == decodePresentOutputNames.size) {
+            "Decode cache input/output metadata counts do not match"
+        }
         val random = java.util.Random(seed)
         var pastValidLengths = prefillResult.pastValidLengths
         var globalHidden = prefillResult.globalHidden
@@ -257,6 +275,9 @@ class MossOnnxDemoEngine(
                 val frameResult = runLocalFixedSampledFrame(globalHidden, repetitionSeenMask, random)
                 if (!frameResult.shouldContinue) {
                     break
+                }
+                require(frameResult.frame.size == cfg.nVq) {
+                    "MOSS returned an audio frame with an unexpected number of quantizers"
                 }
                 val audioRow = IntArray(rowWidth) { index ->
                     if (index == 0) cfg.audioAssistantSlotTokenId else cfg.audioPadTokenId
@@ -276,6 +297,11 @@ class MossOnnxDemoEngine(
                         pendingFrames.clear()
                     }
                 }
+                // The final generated frame has already been emitted. Advancing
+                // the language-model KV cache once more would compute a frame we
+                // will never consume, adding avoidable latency to every request.
+                if (step == cappedMaxFrames - 1) break
+
                 OnnxTensor.createTensor(
                     env,
                     IntBuffer.wrap(audioRow),
@@ -296,7 +322,12 @@ class MossOnnxDemoEngine(
                                 previousPastResult.requiredTensor(decodePresentOutputNames[index])
                         }
                         val outputs = decodeSession.run(feeds)
-                        val nextGlobalHidden = extractLastHiddenTensor(outputs.requiredTensor("global_hidden"))
+                        val nextGlobalHidden = try {
+                            extractLastHiddenTensor(outputs.requiredTensor("global_hidden"))
+                        } catch (error: Throwable) {
+                            outputs.close()
+                            throw error
+                        }
                         globalHidden.close()
                         previousPastResult.close()
                         pastResult = outputs
