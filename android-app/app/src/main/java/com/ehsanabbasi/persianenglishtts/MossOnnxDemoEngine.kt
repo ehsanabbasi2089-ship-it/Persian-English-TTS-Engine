@@ -99,7 +99,7 @@ class MossOnnxDemoEngine(
         voice: String = "Junhao",
         maxFrames: Int = 160,
         seed: Long = 1234L,
-        onPcmChunk: (FloatArray) -> Unit,
+        onPcmChunk: (Int, FloatArray) -> Unit,
     ): Int {
         require(textTokenIds.isNotEmpty()) { "textTokenIds must not be empty" }
         val inputRows = buildInputRows(textTokenIds, voice)
@@ -111,7 +111,7 @@ class MossOnnxDemoEngine(
                 seed,
                 onFrames = { frames ->
                     val pcm = stream.decode(frames)
-                    if (pcm.isNotEmpty()) onPcmChunk(pcm)
+                    if (pcm.isNotEmpty()) onPcmChunk(codecMeta.codecConfig.sampleRate, pcm)
                 },
                 chunkFrames = 1,
             )
