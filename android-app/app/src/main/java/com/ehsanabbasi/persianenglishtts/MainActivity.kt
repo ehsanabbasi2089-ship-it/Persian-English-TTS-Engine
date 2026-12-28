@@ -103,7 +103,7 @@ class MainActivity : Activity() {
             updateStatus("سرویس گفتار در حال آماده‌سازی است. کمی بعد دوباره تلاش کن.")
             return
         }
-        val hasPersian = value.any { it in '\\u0600'..'\\u06FF' }
+        val hasPersian = value.any { it in '\u0600'..'\u06FF' }
         engine.setLanguage(Locale.forLanguageTag(if (hasPersian) "fa-IR" else "en-US"))
         engine.setSpeechRate(1.0f)
         val result = engine.speak(value, TextToSpeech.QUEUE_FLUSH, null, "avakhan-preview")
