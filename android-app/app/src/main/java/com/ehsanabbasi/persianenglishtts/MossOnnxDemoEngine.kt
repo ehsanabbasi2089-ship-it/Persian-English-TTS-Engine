@@ -39,6 +39,9 @@ class MossOnnxDemoEngine(
     private val decodeSession = createSession(File(ttsDir, ttsMeta.files.decodeStep))
     private val localFixedFrameSession = createSession(File(ttsDir, ttsMeta.files.localFixedSampledFrame))
     private val codecDecodeSession = createSession(File(codecDir, codecMeta.files.decodeFull))
+    private val streamingCodecDecoder = MossStreamingCodecDecoder(
+        codecDir, codecMetaPath, env, sessionOptions, manifest.ttsConfig.nVq
+    )
 
     fun synthesize(
         textTokenIds: IntArray,
@@ -86,7 +89,38 @@ class MossOnnxDemoEngine(
         return codecMeta.codecConfig.sampleRate to pcm
     }
 
+    /**
+     * True utterance-level streaming: text is tokenized once, TTS frames are
+     * generated autoregressively, and the official stateful codec decoder emits
+     * PCM while generation is still in progress.
+     */
+    fun synthesizePcmStreaming(
+        textTokenIds: IntArray,
+        voice: String = "Junhao",
+        maxFrames: Int = 160,
+        seed: Long = 1234L,
+        onPcmChunk: (FloatArray) -> Unit,
+    ): Int {
+        require(textTokenIds.isNotEmpty()) { "textTokenIds must not be empty" }
+        val inputRows = buildInputRows(textTokenIds, voice)
+        val prefillResult = runPrefill(inputRows)
+        streamingCodecDecoder.newStream().use { stream ->
+            runDecode(
+                prefillResult,
+                maxFrames,
+                seed,
+                onFrames = { frames ->
+                    val pcm = stream.decode(frames)
+                    if (pcm.isNotEmpty()) onPcmChunk(pcm)
+                },
+                chunkFrames = 1,
+            )
+        }
+        return codecMeta.codecConfig.sampleRate
+    }
+
     override fun close() {
+        streamingCodecDecoder.close()
         codecDecodeSession.close()
         localFixedFrameSession.close()
         decodeSession.close()
@@ -188,9 +222,16 @@ class MossOnnxDemoEngine(
         }
     }
 
-    private fun runDecode(prefillResult: PrefillResult, maxFrames: Int, seed: Long): List<IntArray> {
+    private fun runDecode(
+        prefillResult: PrefillResult,
+        maxFrames: Int,
+        seed: Long,
+        onFrames: ((List<IntArray>) -> Unit)? = null,
+        chunkFrames: Int = 1,
+    ): List<IntArray> {
         val cfg = manifest.ttsConfig
         val audioTokens = ArrayList<IntArray>()
+        val pendingFrames = ArrayList<IntArray>()
         val rowWidth = cfg.nVq + 1
         val cappedMaxFrames = maxFrames.coerceAtMost(manifest.generationDefaults.maxNewFrames)
         val previousTokenSets = Array(cfg.nVq) { HashSet<Int>() }
@@ -244,11 +285,19 @@ class MossOnnxDemoEngine(
                         pastValidLengths += 1
                     }
                 }
+                if (onFrames != null) {
+                    pendingFrames += frameResult.frame
+                    if (pendingFrames.size >= chunkFrames.coerceAtLeast(1)) {
+                        onFrames(pendingFrames.toList())
+                        pendingFrames.clear()
+                    }
+                }
             }
         } finally {
             globalHidden.close()
             pastResult?.close()
         }
+        if (pendingFrames.isNotEmpty()) onFrames?.invoke(pendingFrames.toList())
         return audioTokens
     }
 
@@ -635,10 +684,13 @@ private data class CodecMeta(
     }
 }
 
-private data class CodecFiles(val decodeFull: String) {
+private data class CodecFiles(val decodeFull: String, val decodeStep: String) {
     companion object {
         fun fromJson(json: JSONObject): CodecFiles {
-            return CodecFiles(decodeFull = json.getString("decode_full"))
+            return CodecFiles(
+                decodeFull = json.getString("decode_full"),
+                decodeStep = json.getString("decode_step"),
+            )
         }
     }
 }
