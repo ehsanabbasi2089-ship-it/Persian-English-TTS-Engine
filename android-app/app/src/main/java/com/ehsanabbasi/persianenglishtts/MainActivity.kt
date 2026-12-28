@@ -41,8 +41,8 @@ class MainActivity : Activity() {
             textSize = 18f
             text = modelStatus()
             setPadding(0, 24, 0, 24)
-            contentDescription = text
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            // Avoid TalkBack live-region speech overlapping synthesized speech.
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
         }
         val inputLabel = TextView(this).apply {
             text = "متن برای تبدیل به گفتار"
@@ -122,7 +122,6 @@ class MainActivity : Activity() {
 
     private fun updateStatus(message: String) {
         status.text = message
-        status.contentDescription = message
     }
 
     private fun actionButton(label: String, action: () -> Unit) =
