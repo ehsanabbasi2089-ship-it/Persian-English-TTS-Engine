@@ -33,7 +33,9 @@ jobs:
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
           test -x "$SDKMANAGER"
+          set +o pipefail
           yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
           "$SDKMANAGER" --install \
             "platforms;android-35" \
             "build-tools;35.0.0" \
@@ -78,6 +80,7 @@ jobs:
               allow_patterns=[
                   "codec_browser_onnx_meta.json",
                   "moss_audio_tokenizer_decode_full.onnx",
+                  "moss_audio_tokenizer_decode_step.onnx",
                   "moss_audio_tokenizer_decode_shared.data",
               ],
           )
@@ -97,6 +100,7 @@ jobs:
               tts / "moss_tts_local_fixed_sampled_frame.onnx",
               codec / "codec_browser_onnx_meta.json",
               codec / "moss_audio_tokenizer_decode_full.onnx",
+              codec / "moss_audio_tokenizer_decode_step.onnx",
               codec / "moss_audio_tokenizer_decode_shared.data",
           ]
           missing = [str(path) for path in required if not path.is_file() or path.stat().st_size == 0]
