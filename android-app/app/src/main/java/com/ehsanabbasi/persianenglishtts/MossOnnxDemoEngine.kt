@@ -65,6 +65,27 @@ class MossOnnxDemoEngine(
         )
     }
 
+
+    /**
+     * Runs the same on-device ONNX pipeline but returns mono float PCM directly.
+     * This is the bridge needed by Android TextToSpeechService; it avoids writing
+     * an intermediate WAV file. Input must already be tokenized with the exact
+     * tokenizer.model shipped with this model revision.
+     */
+    fun synthesizePcm(
+        textTokenIds: IntArray,
+        voice: String = "Junhao",
+        maxFrames: Int = 160,
+        seed: Long = 1234L,
+    ): Pair<Int, FloatArray> {
+        require(textTokenIds.isNotEmpty()) { "textTokenIds must not be empty" }
+        val inputRows = buildInputRows(textTokenIds, voice)
+        val prefillResult = runPrefill(inputRows)
+        val audioTokens = runDecode(prefillResult, maxFrames, seed)
+        val pcm = decodeAudioTokens(audioTokens)
+        return codecMeta.codecConfig.sampleRate to pcm
+    }
+
     override fun close() {
         codecDecodeSession.close()
         localFixedFrameSession.close()
