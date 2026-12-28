@@ -99,7 +99,7 @@ class PersianEnglishTtsService : TextToSpeechService() {
             val maxChunk = (callback.maxBufferSize.coerceAtLeast(2) / 2) * 2
 
             MossRuntime.synthesizeStreaming(applicationContext, input, maxFrames = 160) { sampleRate, pcm ->
-                if (cancelled()) return@synthesizeStreaming
+                if (cancelled()) throw InterruptedException("MOSS synthesis cancelled")
                 if (sampleRate <= 0 || pcm.isEmpty()) return@synthesizeStreaming
                 if (!audioStarted) {
                     outputSampleRate = sampleRate
