@@ -12,7 +12,7 @@ import java.net.URLEncoder
 
 /**
  * Downloads the official MOSS ONNX assets into app-private storage.
- * Model weights stay outside the APK and are fetched only once.
+ * Large model weights stay outside the APK and are fetched only once.
  */
 object MossModelManager {
     private const val ROOT = "moss_tts_onnx"
@@ -103,6 +103,8 @@ object MossModelManager {
         val encodedPath = path.split("/").joinToString("/") {
             URLEncoder.encode(it, "UTF-8").replace("+", "%20")
         }
+        val temporary = File(target.parentFile, target.name + ".part")
+        val offset = if (temporary.isFile) temporary.length() else 0L
         val connection = (URL("https://huggingface.co/$repo/resolve/main/$encodedPath")
             .openConnection() as HttpURLConnection).apply {
             connectTimeout = 30000
@@ -110,14 +112,16 @@ object MossModelManager {
             instanceFollowRedirects = true
             requestMethod = "GET"
             setRequestProperty("User-Agent", "Avakhan-Android/0.4")
+            if (offset > 0L) setRequestProperty("Range", "bytes=$offset-")
         }
-        val temporary = File(target.parentFile, target.name + ".part")
         try {
-            check(connection.responseCode in 200..299) {
-                "دریافت ${target.name} ناموفق بود: HTTP ${connection.responseCode}"
+            val response = connection.responseCode
+            check(response == HttpURLConnection.HTTP_OK || response == HttpURLConnection.HTTP_PARTIAL) {
+                "دریافت ${target.name} ناموفق بود: HTTP $response"
             }
+            val append = offset > 0L && response == HttpURLConnection.HTTP_PARTIAL
             BufferedInputStream(connection.inputStream).use { input ->
-                FileOutputStream(temporary).use { output ->
+                FileOutputStream(temporary, append).use { output ->
                     val buffer = ByteArray(1024 * 1024)
                     while (true) {
                         val count = input.read(buffer)
@@ -131,13 +135,13 @@ object MossModelManager {
                 "فایل ${target.name} خالی دریافت شد."
             }
             check(expectedSize <= 0L || temporary.length() == expectedSize) {
-                "اندازه فایل ${target.name} با مقدار اعلام‌شده سازگار نیست."
+                "اندازه فایل ${target.name} هنوز کامل نیست؛ اجرای بعدی دریافت را ادامه می‌دهد."
             }
             if (target.exists()) target.delete()
             check(temporary.renameTo(target)) { "ذخیره فایل ${target.name} ناموفق بود." }
         } finally {
             connection.disconnect()
-            if (temporary.exists()) temporary.delete()
+            // Keep a partial file after network errors so the next attempt can resume it.
         }
     }
 }
