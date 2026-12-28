@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - moss-nano-migration
+      - moss-latency-pronunciation-fix
     paths:
       - "android-app/**"
       - ".github/workflows/moss-android-build.yml"
