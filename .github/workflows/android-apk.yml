@@ -59,20 +59,20 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
-      - name: Build debug APK
-        run: gradle -p android-app :app:assembleDebug --no-daemon
+      - name: Build optimized signed APK
+        run: gradle -p android-app :app:assembleRelease --no-daemon
       - name: Verify APK contains MOSS models and native libraries
         run: |
           set -euo pipefail
-          APK="android-app/app/build/outputs/apk/debug/app-debug.apk"
+          APK="android-app/app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
           unzip -l "$APK" | grep -F "assets/moss_tts_onnx/MOSS-TTS-Nano-100M-ONNX/tokenizer.model"
           unzip -l "$APK" | grep -F "assets/moss_tts_onnx/MOSS-Audio-Tokenizer-Nano-ONNX/moss_audio_tokenizer_decode_full.onnx"
           unzip -l "$APK" | grep -F "lib/arm64-v8a/libmoss_sentencepiece_jni.so"
           unzip -l "$APK" | grep -F "lib/arm64-v8a/libonnxruntime.so"
           mkdir -p output
-          cp "$APK" output/Avakhan-MOSS-debug.apk
-          sha256sum output/Avakhan-MOSS-debug.apk | tee output/SHA256SUMS.txt
+          cp "$APK" output/Avakhan-MOSS-optimized.apk
+          sha256sum output/Avakhan-MOSS-optimized.apk | tee output/SHA256SUMS.txt
           ls -lh output
       - name: Upload APK
         uses: actions/upload-artifact@v4
