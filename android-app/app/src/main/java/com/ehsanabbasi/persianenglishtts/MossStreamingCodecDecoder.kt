@@ -68,12 +68,12 @@ internal class MossStreamingCodecDecoder(
                     try {
                         val audioTensor = outputs.requiredTensor("audio")
                         val audioBatch = audioTensor.value as Array<*>
+                        require(audioBatch.isNotEmpty()) { "Streaming codec returned an empty audio batch" }
                         val channelValues = (audioBatch[0] as Array<*>).map { it as FloatArray }
+                        require(channelValues.isNotEmpty()) { "Streaming codec returned no audio channels" }
                         val reportedLength = outputs.requiredTensor("audio_lengths").scalarInt()
-                        val validLength = minOf(
-                            reportedLength,
-                            channelValues.minOfOrNull { it.size } ?: 0,
-                        )
+                        val availableLength = channelValues.minOf { it.size }
+                        val validLength = reportedLength.coerceIn(0, availableLength)
                         val mono = FloatArray(validLength) { sample ->
                             channelValues.sumOf { it[sample].toDouble() }.toFloat() /
                                 channelValues.size.coerceAtLeast(1)
