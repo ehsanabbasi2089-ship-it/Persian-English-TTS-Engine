@@ -1,55 +1,46 @@
-# Avakhan MOSS-TTS-Nano migration
+# آواخوان — مهاجرت به MOSS-TTS-Nano
 
-Status: migration branch only; the current main branch is the legacy Piper implementation. The upstream MOSS Android ONNX engine source has now been copied into this branch as a baseline, and ONNX Runtime 1.20.0 has been added to the app dependencies. The baseline is not yet wired to the system TTS service. The MOSS engine now also exposes a `synthesizePcm()` method that returns mono float PCM directly (without an intermediate WAV), ready for the future `SynthesisCallback` bridge.
+## نقطهٔ ذخیره‌شده
+- شاخهٔ کاری: `moss-nano-migration`
+- کد قبلی Piper در این شاخه حذف شده است؛ دو فایل `PiperRuntime.kt` و `PiperModelManager.kt` دیگر وجود ندارند.
+- وابستگی‌های Sherpa-ONNX و Piper Phonemize از اپ حذف شده‌اند تا کتابخانهٔ native تکراری ONNX Runtime ایجاد نشود.
+- شاخهٔ `main` دست‌نخورده باقی مانده تا نسخهٔ قبلی به‌عنوان نقطهٔ بازگشت محفوظ باشد. پس از تأیید کامل MOSS می‌توان تغییرات را جایگزین نسخهٔ اصلی کرد.
+- آخرین نقطهٔ ذخیره‌شدهٔ پیش از حذف Piper در تاریخ 2026-12-28 در تاریخچهٔ همین شاخه موجود است.
 
-## Existing Android app
-- The project already has a real Android `TextToSpeechService` registered in the manifest.
-- `PersianEnglishTtsService.kt` currently calls `PiperRuntime`.
-- `PiperRuntime.kt` uses Piper phonemization and Sherpa-ONNX.
-- `PiperModelManager.kt` expects a bundled bilingual Piper ONNX model, JSON metadata and token map.
-- The current service already has mixed-script routing, callback chunking, stop-generation cancellation, sentence pauses and a single exposed voice identity. Preserve these behaviors during migration.
+## کارهای انجام‌شده در مهاجرت
+1. کد نمونهٔ Android ONNX مربوط به MOSS-TTS-Nano به پروژه منتقل شده است.
+2. خروجی PCM تک‌کاناله به موتور اضافه شده است.
+3. سرویس Android TTS از فراخوانی Piper به `MossRuntime` تغییر داده شده است.
+4. پل Kotlin/JNI برای SentencePiece اضافه شده است؛ پیاده‌سازی native با CMake و SentencePiece ساخته می‌شود.
+5. وابستگی‌های Piper و Sherpa از Gradle حذف شده‌اند.
+6. گردش‌کار GitHub Actions برای دریافت مدل‌ها و ساخت APK آفلاین بازنویسی شده است.
+7. بررسی کامپایل Kotlin نسخهٔ پایهٔ MOSS پیش‌تر موفق بوده؛ این نتیجه، موفقیت ساخت native یا APK نهایی را تأیید نمی‌کند.
 
-## Target engine
-Use **MOSS-TTS-Nano ONNX**, not the larger MOSS-TTS 1.7B/4B/8B variants.
-- Upstream lists Persian (fa) and English (en) among the supported languages.
-- Upstream provides an Android ONNX Runtime example and an ONNX CPU inference path.
-- The Android example is only a smoke test: it accepts pre-tokenized token IDs, writes WAV, and keeps models outside the APK. It is not an Android TTS service.
-- Arbitrary text requires SentencePiece tokenization with the matching `tokenizer.model`. This is a required integration task, not an optional enhancement.
-- The production service must convert generated audio to mono PCM and stream bounded chunks through Android `SynthesisCallback`, including stop/cancel and cleanup behavior.
+## وضعیت فعلی و کارهای باز
+- دریافت مدل‌های ONNX و codec از مخازن رسمی در زمان CI تنظیم شده است؛ هنوز خروجی واقعی APK با این فایل‌ها تأیید نشده.
+- SentencePiece JNI تازه اضافه شده و باید در CI کامپایل و با tokenizer.model واقعی آزمایش شود.
+- باید مسیرهای فایل‌های manifest و وزن‌های external-data در بستهٔ مدل با کد Android تطبیق داده شوند.
+- باید سرویس TTS با متن فارسی، انگلیسی و ترکیبی آزمایش شود؛ در حال حاضر تولید صدا در سطح جمله انجام می‌شود، نه استریم واقعی فریم‌به‌فریم.
+- لغو درخواست در زمان اجرای inference هنوز نمی‌تواند اجرای ONNX را در میانهٔ همان فراخوانی متوقف کند؛ لغو بین بخش‌های متن بررسی می‌شود.
+- نرخ گفتار و pitch هنوز به موتور MOSS نگاشت نشده‌اند.
+- اندازهٔ APK و حجم نصب‌شده باید پس از دریافت واقعی همهٔ فایل‌ها اندازه‌گیری شوند.
+- پس از ساخت APK، تست نصب و اجرای آفلاین، TalkBack، متن طولانی، توقف، حافظه، گرما و کیفیت صدای هر دو زبان ضروری است.
 
-## Non-negotiable requirements
-- No network access during synthesis or after first installation.
-- Persian and English; mixed-script requests must preserve punctuation and numbers.
-- One selectable voice identity across both languages. Confirm the same voice prompt is supported and audibly acceptable in both languages before claiming this.
-- Keep the app accessible to TalkBack.
-- Do not use lossy quantization or claim unchanged quality without a measured listening comparison.
-- Do not call any build release-ready until installed on the target phone and tested offline with TalkBack.
+## الزامات قطعی
+- پس از نصب، تولید صدا باید بدون اینترنت کار کند.
+- یک هویت صوتی واحد برای فارسی و انگلیسی حفظ شود.
+- هیچ فشرده‌سازی مخرب یا کاهش کیفیت بدون تست شنیداری انجام نشود.
+- برنامه باید به‌عنوان Android TextToSpeechService قابل انتخاب باشد و با TalkBack کار کند.
+- تا زمانی که APK ساخته و روی گوشی واقعی آزمایش نشده، آن را نسخهٔ نهایی یا بدون ایراد معرفی نکن.
 
-## Model packaging constraint
-The official Android sample keeps the model files outside the APK. This project requires a self-contained offline install, so model/tokenizer/runtime packaging must be designed deliberately. A compressed asset archive can reduce download packaging overhead but does not reduce the installed model footprint. Measure actual model and codec sizes before choosing APK assets or a bundled offline model pack. Do not promise a small APK before those measurements.
+## ساخت
+Workflow: `.github/workflows/android-apk.yml`
+Artifact مورد انتظار پس از موفقیت workflow: `Avakhan-MOSS-debug.apk`
+شاخهٔ کاری: https://github.com/ehsanabbasi2089-ship-it/Persian-English-TTS-Engine/tree/moss-nano-migration
 
-## Implementation order
-1. DONE: Import the upstream Android ONNX engine source into a separate package and add ONNX Runtime 1.20.0. DONE: expose mono PCM output via `synthesizePcm()` for eventual TTS callback streaming. The sample still needs a model pack and an execution test.
-2. Obtain matching TTS and audio-tokenizer ONNX artifacts; pin exact revisions and verify checksums/licences.
-3. Integrate SentencePiece on Android and verify Persian, English and mixed-script token IDs against the official Python tokenizer.
-4. Adapt the ONNX runtime to return PCM chunks rather than only writing a WAV file.
-5. Replace Piper runtime/model manager with a MOSS runtime/model manager.
-6. Connect the MOSS runtime to the existing Android `TextToSpeechService`, retaining the existing cancellation, language routing and accessible settings.
-7. Package all model/tokenizer assets locally; no network download at runtime.
-8. Build arm64-v8a APK in CI; install and test airplane-mode operation, TalkBack, long text, interruption, memory, heat and audio quality.
-9. Only then publish a release APK.
-
-## Upstream references
+## منابع رسمی
 - MOSS-TTS-Nano: https://github.com/OpenMOSS/MOSS-TTS-Nano
-- Android ONNX sample: https://github.com/OpenMOSS/MOSS-TTS-Nano/tree/main/examples/android_onnx_runtime
-- Android sample README: https://github.com/OpenMOSS/MOSS-TTS-Nano/blob/main/examples/android_onnx_runtime/README.md
-- Model ONNX files: https://huggingface.co/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX
-- Audio tokenizer ONNX files: https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX
-
-
-## Build diagnostics (2026-12-28)
-- Added `.github/workflows/moss-android-build.yml` to run a Kotlin compile check independently of APK native-library packaging.
-- The full APK workflow currently fails at `:app:mergeDebugNativeLibs`: both Sherpa-ONNX and ONNX Runtime 1.20.0 contribute `lib/arm64-v8a/libonnxruntime.so`. Do not mask this with an arbitrary `pickFirst`; remove the legacy Sherpa/Piper runtime only after the MOSS service replacement is ready, or pin a compatible single ONNX native runtime.
-- The Android service is still wired to `PiperRuntime`; the migration is not yet usable as a MOSS TTS engine.
-- SentencePiece is still missing on Android. The upstream Android sample explicitly leaves custom-text tokenization out of scope and requires an Android-compatible SentencePiece path. The ONNX engine currently accepts token IDs only.
-- The model and codec ONNX assets, tokenizer.model, checksum verification, service integration, and offline-device tests are still outstanding.
+- نمونهٔ Android ONNX و راهنمای توکن‌سازی: https://github.com/OpenMOSS/MOSS-TTS-Nano/tree/main/examples/android_onnx_runtime
+- مدل ONNX: https://huggingface.co/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX
+- Audio Tokenizer ONNX: https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX
+- SentencePiece: https://github.com/google/sentencepiece
