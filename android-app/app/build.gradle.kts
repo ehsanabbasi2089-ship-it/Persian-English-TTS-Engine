@@ -35,4 +35,8 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v2.0.4")
     implementation("com.github.csukuangfj.piper-phonemize:piper-phonemize:v1.6.1")
+
+    // MOSS Android inference and pure-Java SentencePiece tokenizer.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
+    implementation("io.github.eix128:sentencepiece4j:1.0.2")
 }
