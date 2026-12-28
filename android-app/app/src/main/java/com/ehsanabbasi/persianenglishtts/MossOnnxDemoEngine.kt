@@ -419,6 +419,9 @@ class MossOnnxDemoEngine(
     }
 
     companion object {
+        // Four frames balance first-audio latency and per-call ONNX overhead.
+        private const val STREAM_CODEC_CHUNK_FRAMES = 4
+
         private fun resolveManifestPath(modelRoot: File): File {
             val candidates = listOf(
                 File(modelRoot, "browser_poc_manifest.json"),
@@ -491,11 +494,6 @@ class MossOnnxDemoEngine(
         private fun OnnxTensor.intArrayValue(): IntArray {
             return flattenIntTensorValue(value)
         }
-    }
-
-    companion object {
-        // Four frames balance first-audio latency and per-call ONNX overhead.
-        private const val STREAM_CODEC_CHUNK_FRAMES = 4
     }
 
     private data class InputRows(val inputIds: Array<IntArray>, val attentionMask: IntArray)
