@@ -53,6 +53,9 @@ class PersianEnglishTtsService : TextToSpeechService() {
         if (request == null || callback == null) return
         val current = generation.incrementAndGet()
         fun cancelled() = generation.get() != current
+
+        // Preserve the entire utterance: script/punctuation splitting caused
+        // repeated model invocations and reset the model's bilingual prosody.
         val input = request.charSequenceText?.toString().orEmpty()
         if (input.isBlank()) {
             callback.start(24000, AudioFormat.ENCODING_PCM_16BIT, 1)
@@ -61,96 +64,34 @@ class PersianEnglishTtsService : TextToSpeechService() {
         }
 
         try {
-            val fallback = if (request.language.equals("en", true) ||
-                request.language.equals("eng", true)) "en" else "fa"
-            val runs = splitByScript(input, fallback)
-            var started = false
-
-            for ((_, run) in runs) {
-                for (sentence in splitForProsody(run)) {
-                    if (cancelled()) {
-                        callback.error()
-                        return
-                    }
-                    if (sentence.isBlank()) continue
-                    val (sampleRate, pcm) = MossRuntime.synthesize(
-                        applicationContext, sentence, maxFrames = 375
-                    )
-                    if (!started) {
-                        callback.start(sampleRate, AudioFormat.ENCODING_PCM_16BIT, 1)
-                        started = true
-                    }
-                    val bytes = toPcm16(pcm)
-                    val maxChunk = (callback.maxBufferSize.coerceAtLeast(2) / 2) * 2
-                    var offset = 0
-                    while (offset < bytes.size && !cancelled()) {
-                        val count = minOf(maxChunk, bytes.size - offset)
-                        if (callback.audioAvailable(bytes, offset, count) != TextToSpeech.SUCCESS) {
-                            callback.error()
-                            return
-                        }
-                        offset += count
-                    }
-                    if (cancelled()) {
-                        callback.error()
-                        return
-                    }
-                    val pause = pauseAfter(sentence)
-                    if (pause > 0 && !sendSilence(callback, sampleRate, pause, ::cancelled)) {
-                        callback.error()
-                        return
-                    }
-                }
+            if (cancelled()) {
+                callback.error()
+                return
             }
-            if (!started) callback.start(24000, AudioFormat.ENCODING_PCM_16BIT, 1)
+            val (sampleRate, pcm) = MossRuntime.synthesize(
+                applicationContext, input, maxFrames = 375
+            )
+            if (cancelled() || sampleRate <= 0 || pcm.isEmpty()) {
+                callback.error()
+                return
+            }
+
+            callback.start(sampleRate, AudioFormat.ENCODING_PCM_16BIT, 1)
+            val bytes = toPcm16(pcm)
+            val maxChunk = (callback.maxBufferSize.coerceAtLeast(2) / 2) * 2
+            var offset = 0
+            while (offset < bytes.size && !cancelled()) {
+                val count = minOf(maxChunk, bytes.size - offset)
+                if (callback.audioAvailable(bytes, offset, count) != TextToSpeech.SUCCESS) {
+                    callback.error()
+                    return
+                }
+                offset += count
+            }
             if (cancelled()) callback.error() else callback.done()
         } catch (_: Throwable) {
             callback.error()
         }
-    }
-
-    private fun splitForProsody(text: String): List<String> =
-        Regex("(?<=[,،;؛:!?؟.!])|\\n+").split(text)
-            .map { it.trim() }.filter { it.isNotEmpty() }
-
-    private fun pauseAfter(text: String): Int = when (text.trimEnd().lastOrNull()) {
-        ',', '،', ';', '؛', ':' -> 120
-        '?', '؟' -> 280
-        '!', '.', '۔' -> 240
-        else -> 0
-    }
-
-    private fun sendSilence(
-        callback: SynthesisCallback, sampleRate: Int, durationMs: Int, isCancelled: () -> Boolean
-    ): Boolean {
-        val total = sampleRate * 2 * durationMs / 1000
-        val chunkSize = (callback.maxBufferSize.coerceAtLeast(2) / 2) * 2
-        val silence = ByteArray(chunkSize)
-        var remaining = total - total % 2
-        while (remaining > 0 && !isCancelled()) {
-            val count = minOf(remaining, silence.size)
-            if (callback.audioAvailable(silence, 0, count) != TextToSpeech.SUCCESS) return false
-            remaining -= count
-        }
-        return !isCancelled()
-    }
-
-    private fun splitByScript(text: String, fallback: String): List<Pair<String, String>> {
-        val result = mutableListOf<Pair<String, String>>()
-        val pattern = Regex("[\\u0600-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF]+|[^\\u0600-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF]+")
-        for (match in pattern.findAll(text)) {
-            val part = match.value
-            val language = when {
-                part.any { it.code in 0x0600..0x06FF || it.code in 0x0750..0x077F || it.code in 0x08A0..0x08FF } -> "fa"
-                part.any { it in 'A'..'Z' || it in 'a'..'z' } -> "en"
-                else -> fallback
-            }
-            if (result.lastOrNull()?.first == language) {
-                val previous = result.removeAt(result.lastIndex)
-                result.add(language to (previous.second + part))
-            } else result.add(language to part)
-        }
-        return result
     }
 
     private fun toPcm16(samples: FloatArray): ByteArray {
