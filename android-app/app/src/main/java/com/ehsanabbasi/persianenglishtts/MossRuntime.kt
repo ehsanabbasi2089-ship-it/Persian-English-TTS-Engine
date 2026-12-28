@@ -29,6 +29,7 @@ object MossRuntime {
 
     fun isPrepared(): Boolean = engine != null && tokenizer != null
 
+    @Synchronized
     fun generate(
         context: Context,
         text: String,
@@ -40,12 +41,16 @@ object MossRuntime {
         val result = engine?.synthesize(
             textTokenIds = ids,
             outputFile = output,
-            voice = "Adam",
+            // Junhao is the first named built-in reference speaker in the bundled manifest.
+            // This exact prompt is shared by Persian and English requests.
+            voice = "Junhao",
             maxFrames = 375
         ) ?: error("موتور MOSS آماده نیست.")
-        val samples = readPcm16Wav(output)
-        output.delete()
-        return samples to result.sampleRate
+        return try {
+            readPcm16Wav(output) to result.sampleRate
+        } finally {
+            output.delete()
+        }
     }
 
     private fun readPcm16Wav(file: File): FloatArray {
@@ -56,15 +61,16 @@ object MossRuntime {
             val channels = readLeShort(input)
             input.seek(34L)
             val bitsPerSample = readLeShort(input)
-            require(format == 1 && bitsPerSample == 16 && channels >= 1) {
+            require(format == 1 && bitsPerSample == 16 && channels == 1) {
                 "قالب صوتی خروجی MOSS پشتیبانی نمی‌شود."
             }
             input.seek(40L)
-            val dataSize = readLeInt(input).coerceAtMost((input.length() - 44L).toInt())
-            require(dataSize > 0) { "مدل MOSS صدای قابل پخش تولید نکرد." }
-            val count = dataSize / 2
-            val samples = FloatArray(count)
-            for (index in 0 until count) {
+            val dataSize = readLeInt(input)
+            require(dataSize > 0 && dataSize % 2 == 0 && dataSize <= input.length() - 44L) {
+                "اندازهٔ دادهٔ صوتی خروجی MOSS معتبر نیست."
+            }
+            val samples = FloatArray(dataSize / 2)
+            for (index in samples.indices) {
                 val value = readLeShort(input).toShort().toInt()
                 samples[index] = value / 32768f
             }
