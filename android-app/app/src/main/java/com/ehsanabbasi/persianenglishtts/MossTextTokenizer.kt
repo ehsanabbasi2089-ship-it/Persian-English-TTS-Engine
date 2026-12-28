@@ -23,7 +23,7 @@ class MossTextTokenizer private constructor(
         @Throws(IOException::class)
         fun load(modelFile: File): MossTextTokenizer {
             require(modelFile.isFile && modelFile.length() > 0L) {
-                "فایل tokenizer.model موجود نیست یا خالی است: ${'$'}{modelFile.absolutePath}"
+                "فایل tokenizer.model موجود نیست یا خالی است: ${modelFile.absolutePath}"
             }
             val canonical = modelFile.canonicalFile
             if (!Files.isReadable(canonical.toPath())) {
