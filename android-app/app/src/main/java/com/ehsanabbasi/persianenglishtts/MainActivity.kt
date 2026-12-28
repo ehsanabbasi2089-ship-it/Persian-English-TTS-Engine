@@ -32,17 +32,16 @@ class MainActivity : Activity() {
             contentDescription = "تنظیم و آزمایش موتور گفتار فارسی و انگلیسی"
         }
         val title = TextView(this).apply {
-            text = "موتور گفتار فارسی و انگلیسی"
+            text = "آواخوان؛ موتور گفتار فارسی و انگلیسی"
             textSize = 23f
             gravity = Gravity.CENTER
             contentDescription = text
         }
         status = TextView(this).apply {
             textSize = 18f
-            text = modelStatus()
+            text = "مدل صوتیِ داخلی آماده‌سازی می‌شود"
             setPadding(0, 24, 0, 24)
-            // Avoid TalkBack live-region speech overlapping synthesized speech.
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         val inputLabel = TextView(this).apply {
             text = "متن برای تبدیل به گفتار"
@@ -63,12 +62,12 @@ class MainActivity : Activity() {
         layout.addView(inputLabel, matchWrap())
         layout.addView(textInput, matchWrap())
         layout.addView(actionButton("خواندن متن آزمایشی") { readSample() }, matchWrap())
-        layout.addView(actionButton("آماده‌سازی صدای داخلی فارسی و انگلیسی") { prepareVoice() }, matchWrap())
-        layout.addView(actionButton("باز کردن تنظیمات اندروید") {
-            startActivity(Intent(Settings.ACTION_SETTINGS))
+        layout.addView(actionButton("آماده‌سازی موتور MOSS") { prepareVoice() }, matchWrap())
+        layout.addView(actionButton("باز کردن تنظیمات تبدیل نوشتار به گفتار") {
+            startActivity(Intent(Settings.ACTION_TEXT_TO_SPEECH_SETTINGS))
         }, matchWrap())
         layout.addView(actionButton("راهنمای تنظیم موتور") {
-            updateStatus("پس از آماده‌سازی خودکار صدا، در تنظیمات اندروید وارد بخش مدیریت عمومی، تبدیل نوشتار به گفتار شو و «موتور گفتار فارسی و انگلیسی» را انتخاب کن. نام مسیر ممکن است در نسخه‌های مختلف سامسونگ کمی متفاوت باشد. یک مدل و یک گوینده برای هر دو زبان استفاده می‌شود.")
+            updateStatus("مدل صوتی همراه برنامه نصب شده و برای آماده‌سازی و خواندن متن نیازی به اینترنت نیست. در تنظیمات تبدیل نوشتار به گفتار، «آواخوان» را انتخاب کن. فارسی و انگلیسی از یک صدای مشترک استفاده می‌کنند.")
         }, matchWrap())
         setContentView(layout)
         initializeSpeech()
@@ -81,9 +80,9 @@ class MainActivity : Activity() {
                 speechReady = result == TextToSpeech.SUCCESS
                 if (speechReady) {
                     speech?.language = Locale.forLanguageTag("fa-IR")
-                    updateStatus(modelStatus() + "\nموتور آزمایشی آماده است.")
+                    updateStatus(if (MossRuntime.isPrepared()) "مدل MOSS آماده است." else "در حال آماده‌سازی مدل داخلی MOSS…")
                 } else {
-                    updateStatus("موتور آزمایشی هنوز آماده نیست. وضعیت صدای داخلی را بررسی کن.")
+                    updateStatus("سرویس TTS هنوز آماده نیست. بعد از آماده‌سازی، موتور را در تنظیمات انتخاب کن.")
                 }
             }
         }, packageName)
@@ -95,28 +94,23 @@ class MainActivity : Activity() {
             updateStatus("ابتدا متن فارسی یا انگلیسی را وارد کن.")
             return
         }
-        if (!PiperModelManager.isInstalled(this, "fa")) {
-            updateStatus("صدای داخلی هنوز در حال آماده‌سازی است. کمی صبر کن و دوباره بخوان.")
-            return
-        }
         val engine = speech
+        if (!MossRuntime.isPrepared()) {
+            updateStatus("مدل داخلی MOSS هنوز آماده نیست. کمی صبر کن تا آماده‌سازی تمام شود.")
+            return
+        }
         if (!speechReady || engine == null) {
-            updateStatus("موتور گفتار در حال آماده‌سازی است. کمی بعد دوباره تلاش کن.")
+            updateStatus("سرویس گفتار در حال آماده‌سازی است. کمی بعد دوباره تلاش کن.")
             return
         }
-        val languageResult = engine.setLanguage(Locale.forLanguageTag("fa-IR"))
-        if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
-            languageResult == TextToSpeech.LANG_NOT_SUPPORTED
-        ) {
-            updateStatus("موتور فارسی در دسترس نیست.")
-            return
-        }
+        val hasPersian = value.any { it in '\u0600'..'\u06FF' }
+        engine.setLanguage(Locale.forLanguageTag(if (hasPersian) "fa-IR" else "en-US"))
         engine.setSpeechRate(1.0f)
         val result = engine.speak(value, TextToSpeech.QUEUE_FLUSH, null, "avakhan-preview")
         if (result == TextToSpeech.ERROR) {
-            updateStatus("خواندن متن شروع نشد. موتور را در تنظیمات تبدیل نوشتار به گفتار انتخاب کن.")
+            updateStatus("خواندن متن شروع نشد. آواخوان را در تنظیمات تبدیل نوشتار به گفتار انتخاب کن.")
         } else {
-            updateStatus("متن برای خواندن ارسال شد:\n" + value)
+            updateStatus("متن برای خواندن به موتور MOSS ارسال شد.")
         }
     }
 
@@ -138,25 +132,21 @@ class MainActivity : Activity() {
     ).apply { bottomMargin = 18 }
 
     private fun prepareVoice() {
-        updateStatus("صدای فارسی و انگلیسی داخل برنامه قرار دارد؛ در حال آماده‌سازی برای استفاده…")
+        updateStatus("در حال آماده‌سازی مدل صوتیِ همراه برنامه؛ این مرحله بدون اینترنت انجام می‌شود…")
         worker.execute {
             try {
-                PiperModelManager.install(this, "fa") { message ->
+                MossRuntime.prepare(this) { message ->
                     runOnUiThread { updateStatus(message) }
                 }
-                runOnUiThread { updateStatus(modelStatus() + "\nمی‌توانی متن را آزمایش کنی.") }
+                runOnUiThread {
+                    updateStatus("مدل داخلی MOSS آماده است. اینترنت لازم نیست؛ حالا متن فارسی یا انگلیسی را آزمایش کن.")
+                }
             } catch (error: Throwable) {
                 runOnUiThread {
-                    updateStatus("آماده‌سازی صدای داخلی ناموفق بود: " + (error.message ?: "خطای نامشخص"))
+                    updateStatus("آماده‌سازی MOSS ناموفق بود: " + (error.message ?: "خطای نامشخص"))
                 }
             }
         }
-    }
-
-    private fun modelStatus(): String {
-        val installed = PiperModelManager.isInstalled(this, "fa")
-        val state = if (installed) "آماده" else "در حال آماده‌سازی"
-        return "وضعیت صدای واحد رضا ابراهیم\nفارسی و انگلیسی: " + state
     }
 
     override fun onDestroy() {
