@@ -284,10 +284,11 @@ class MossOnnxDemoEngine(
                 }
                 for (quantizer in 0 until cfg.nVq) {
                     val token = frameResult.frame[quantizer]
-                    audioRow[quantizer + 1] = token
-                    if (token in 0 until audioCodebookSize) {
-                        repetitionSeenMask[quantizer * audioCodebookSize + token] = 1
+                    require(token in 0 until cfg.audioCodebookSizes[quantizer]) {
+                        "MOSS returned an audio token outside its codebook range"
                     }
+                    audioRow[quantizer + 1] = token
+                    repetitionSeenMask[quantizer * audioCodebookSize + token] = 1
                 }
                 audioTokens += frameResult.frame
                 if (onFrames != null) {
@@ -419,8 +420,10 @@ class MossOnnxDemoEngine(
                     val audio = it.requiredTensor("audio").value as Array<*>
                     val batch = audio[0] as Array<*>
                     val channels = batch.map { channel -> channel as FloatArray }
+                    require(channels.isNotEmpty()) { "Codec returned no audio channels" }
                     val reportedLength = it.requiredTensor("audio_lengths").scalarInt()
-                    val length = min(reportedLength, channels.minOfOrNull { channel -> channel.size } ?: 0)
+                    val availableLength = channels.minOf { channel -> channel.size }
+                    val length = reportedLength.coerceIn(0, availableLength)
                     return FloatArray(length) { sampleIndex ->
                         channels.sumOf { channel -> channel[sampleIndex].toDouble() }.toFloat() / channels.size
                     }
