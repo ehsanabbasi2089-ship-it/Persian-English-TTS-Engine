@@ -39,9 +39,9 @@ class MainActivity : Activity() {
         }
         status = TextView(this).apply {
             textSize = 18f
-            text = "در انتظار آماده‌سازی مدل MOSS"
+            text = "مدل صوتیِ داخلی آماده‌سازی می‌شود"
             setPadding(0, 24, 0, 24)
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         val inputLabel = TextView(this).apply {
             text = "متن برای تبدیل به گفتار"
@@ -67,7 +67,7 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_SETTINGS))
         }, matchWrap())
         layout.addView(actionButton("راهنمای تنظیم موتور") {
-            updateStatus("پس از پایان دریافت مدل، در تنظیمات اندروید وارد بخش مدیریت عمومی و سپس تبدیل نوشتار به گفتار شو و «آواخوان» را انتخاب کن. برای فارسی و انگلیسی از یک مدل و یک صدای مرجع استفاده می‌شود.")
+            updateStatus("مدل صوتی همراه برنامه نصب شده و برای آماده‌سازی و خواندن متن نیازی به اینترنت نیست. در تنظیمات تبدیل نوشتار به گفتار، «آواخوان» را انتخاب کن. فارسی و انگلیسی از یک صدای مشترک استفاده می‌کنند.")
         }, matchWrap())
         setContentView(layout)
         initializeSpeech()
@@ -80,7 +80,7 @@ class MainActivity : Activity() {
                 speechReady = result == TextToSpeech.SUCCESS
                 if (speechReady) {
                     speech?.language = Locale.forLanguageTag("fa-IR")
-                    updateStatus(if (MossRuntime.isPrepared()) "مدل MOSS آماده است." else "در حال آماده‌سازی مدل MOSS…")
+                    updateStatus(if (MossRuntime.isPrepared()) "مدل MOSS آماده است." else "در حال آماده‌سازی مدل داخلی MOSS…")
                 } else {
                     updateStatus("سرویس TTS هنوز آماده نیست. بعد از آماده‌سازی، موتور را در تنظیمات انتخاب کن.")
                 }
@@ -96,7 +96,7 @@ class MainActivity : Activity() {
         }
         val engine = speech
         if (!MossRuntime.isPrepared()) {
-            updateStatus("مدل MOSS هنوز آماده نیست. دریافت مدل را کامل کن.")
+            updateStatus("مدل داخلی MOSS هنوز آماده نیست. کمی صبر کن تا آماده‌سازی تمام شود.")
             return
         }
         if (!speechReady || engine == null) {
@@ -131,14 +131,14 @@ class MainActivity : Activity() {
     ).apply { bottomMargin = 18 }
 
     private fun prepareVoice() {
-        updateStatus("در حال دریافت مدل‌های رسمی MOSS؛ دریافت اولیه ممکن است زمان‌بر باشد…")
+        updateStatus("در حال آماده‌سازی مدل صوتیِ همراه برنامه؛ این مرحله بدون اینترنت انجام می‌شود…")
         worker.execute {
             try {
                 MossRuntime.prepare(this) { message ->
                     runOnUiThread { updateStatus(message) }
                 }
                 runOnUiThread {
-                    updateStatus("مدل MOSS آماده است. حالا می‌توانی متن فارسی یا انگلیسی را آزمایش کنی.")
+                    updateStatus("مدل داخلی MOSS آماده است. اینترنت لازم نیست؛ حالا متن فارسی یا انگلیسی را آزمایش کن.")
                 }
             } catch (error: Throwable) {
                 runOnUiThread {
