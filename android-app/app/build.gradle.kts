@@ -18,7 +18,7 @@ android {
         }
         externalNativeBuild {
             cmake {
-                arguments += listOf("-DSPM_ENABLE_SHARED=OFF", "-DSPM_BUILD_TESTS=OFF")
+                arguments += listOf("-DSPM_ENABLE_SHARED=OFF", "-DSPM_BUILD_TEST=OFF")
             }
         }
     }
