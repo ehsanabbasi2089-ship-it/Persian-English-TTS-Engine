@@ -103,7 +103,14 @@ class PersianEnglishTtsService : TextToSpeechService() {
                 if (sampleRate <= 0 || pcm.isEmpty()) return@synthesizeStreaming
                 if (!audioStarted) {
                     outputSampleRate = sampleRate
-                    callback.start(outputSampleRate, AudioFormat.ENCODING_PCM_16BIT, 1)
+                    val startResult = callback.start(
+                        outputSampleRate,
+                        AudioFormat.ENCODING_PCM_16BIT,
+                        1
+                    )
+                    if (startResult != TextToSpeech.SUCCESS) {
+                        throw IllegalStateException("Android rejected the audio stream format")
+                    }
                     audioStarted = true
                 } else if (sampleRate != outputSampleRate) {
                     throw IllegalStateException("MOSS sample rate changed during streaming")
