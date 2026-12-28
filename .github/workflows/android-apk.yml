@@ -1,6 +1,10 @@
 name: Android APK
 
 on:
+  pull_request:
+    paths:
+      - "android-app/**"
+      - ".github/workflows/android-apk.yml"
   push:
     paths:
       - "android-app/**"
