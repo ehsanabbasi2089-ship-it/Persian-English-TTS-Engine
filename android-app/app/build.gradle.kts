@@ -2,24 +2,21 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
-
 android {
     namespace = "com.ehsanabbasi.persianenglishtts"
     compileSdk = 35
-
     defaultConfig {
         applicationId = "com.ehsanabbasi.persianenglishtts"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.3.1"
-        // The target phone (Samsung S24 FE) uses 64-bit ARM.
-        // Excluding unused ABIs removes duplicate native runtimes from this APK.
-        ndk {
-            abiFilters += listOf("arm64-v8a")
-        }
+        versionCode = 6
+        versionName = "0.4.0"
+        ndk { abiFilters += listOf("arm64-v8a") }
+        externalNativeBuild { cmake { cppFlags += listOf("-std=c++17", "-O3") } }
     }
-
+    externalNativeBuild {
+        cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -30,9 +27,7 @@ android {
         resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     }
 }
-
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
-    implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v2.0.4")
-    implementation("com.github.csukuangfj.piper-phonemize:piper-phonemize:v1.6.1")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
 }
