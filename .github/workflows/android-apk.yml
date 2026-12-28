@@ -77,7 +77,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Avakhan-MOSS-debug
+          name: Avakhan-MOSS-optimized
           path: output/*
           if-no-files-found: error
           retention-days: 14
