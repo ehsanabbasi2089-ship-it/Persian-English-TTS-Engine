@@ -42,8 +42,6 @@ Java_com_ehsanabbasi_persianenglishtts_MossSentencePieceTokenizer_nativeEncode(
         }
         if (g_processor_ready) {
             status = g_processor.Encode(std::string(text_chars), &ids);
-        } else if (status.ok()) {
-            status = sentencepiece::Status::Internal("SentencePiece model failed to load");
         }
     }
 
