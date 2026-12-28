@@ -31,7 +31,7 @@ Java_com_ehsanabbasi_persianenglishtts_MossSentencePieceTokenizer_nativeEncode(
     }
 
     std::vector<int> ids;
-    sentencepiece::Status status;
+    sentencepiece::util::Status status;
     {
         std::lock_guard<std::mutex> lock(g_processor_mutex);
         const std::string requested_path(model_chars);
