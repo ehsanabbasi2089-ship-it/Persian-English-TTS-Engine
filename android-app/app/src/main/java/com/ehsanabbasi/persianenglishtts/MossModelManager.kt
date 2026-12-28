@@ -11,6 +11,7 @@ import java.io.FileOutputStream
 object MossModelManager {
     private const val ASSET_ROOT = "moss_tts_onnx"
     private const val ROOT = "moss_tts_onnx"
+    private const val READY_MARKER = ".install_complete"
 
     fun modelRoot(context: Context): File =
         File(context.applicationContext.filesDir, ROOT)
@@ -24,8 +25,10 @@ object MossModelManager {
         val root = modelRoot(app)
         val tts = ttsDir(app)
         val codec = File(root, "MOSS-Audio-Tokenizer-Nano-ONNX")
+        val marker = File(root, READY_MARKER)
         val required = listOf(
             File(tts, "browser_poc_manifest.json"),
+            File(tts, "tts_browser_onnx_meta.json"),
             File(tts, "tokenizer.model"),
             File(tts, "moss_tts_global_shared.data"),
             File(tts, "moss_tts_local_shared.data"),
@@ -36,32 +39,47 @@ object MossModelManager {
             File(codec, "moss_audio_tokenizer_decode_full.onnx"),
             File(codec, "moss_audio_tokenizer_decode_shared.data")
         )
-        if (required.all { it.isFile && it.length() > 0L }) return
+        if (marker.isFile && required.all { it.isFile && it.length() > 0L }) return
 
         onProgress("در حال نصب مدل صوتیِ همراه برنامه در حافظه داخلی…")
-        root.mkdirs()
+        if (root.exists()) {
+            check(root.deleteRecursively()) { "پاک‌سازی نصب ناقص مدل صوتی ناموفق بود." }
+        }
+        check(root.mkdirs() || root.isDirectory) { "ساخت پوشهٔ مدل صوتی ناموفق بود." }
         copyAssetTree(app, ASSET_ROOT, root)
         val missing = required.filterNot { it.isFile && it.length() > 0L }
         check(missing.isEmpty()) {
             "فایل‌های داخلی مدل ناقص‌اند: " + missing.joinToString { it.name }
         }
+        marker.writeText("Avakhan MOSS assets installed", Charsets.UTF_8)
     }
 
     private fun copyAssetTree(context: Context, assetPath: String, destination: File) {
         val children = context.assets.list(assetPath).orEmpty()
         if (children.isNotEmpty()) {
-            destination.mkdirs()
+            check(destination.mkdirs() || destination.isDirectory) {
+                "ساخت پوشهٔ مدل ناموفق بود: ${destination.name}"
+            }
             for (child in children) {
                 copyAssetTree(context, "$assetPath/$child", File(destination, child))
             }
             return
         }
-        destination.parentFile?.mkdirs()
+
+        destination.parentFile?.let { parent ->
+            check(parent.mkdirs() || parent.isDirectory) { "ساخت پوشهٔ فایل مدل ناموفق بود." }
+        }
+        val temporary = File(destination.parentFile, destination.name + ".partial")
+        if (temporary.exists()) temporary.delete()
         context.assets.open(assetPath).use { input ->
-            FileOutputStream(destination).use { output ->
+            FileOutputStream(temporary).use { output ->
                 input.copyTo(output, 1024 * 1024)
                 output.fd.sync()
             }
+        }
+        if (destination.exists()) destination.delete()
+        check(temporary.renameTo(destination)) {
+            "ثبت فایل مدل ناموفق بود: ${destination.name}"
         }
     }
 }
