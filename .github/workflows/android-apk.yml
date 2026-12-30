@@ -1,17 +1,13 @@
 name: Avakhan MOSS Android APK
-
 on:
   push:
-    branches:
-      - moss-nano-migration
+    branches: [moss-nano-migration]
     paths:
       - "android-app/**"
       - ".github/workflows/android-apk.yml"
   workflow_dispatch:
-
 permissions:
   contents: write
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -60,12 +56,16 @@ jobs:
         with:
           gradle-version: "8.10.2"
       - name: Build optimized signed APK
-        run: gradle -p android-app :app:assembleRelease --no-daemon
-      - name: Verify APK contains MOSS models and native libraries
+        run: gradle -p android-app :app:assembleRelease --no-daemon -PavakhanVersionCode="$GITHUB_RUN_NUMBER"
+      - name: Verify APK package, signature, models and native libraries
         run: |
           set -euo pipefail
           APK="android-app/app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/apk-badging.txt
+          grep -F "package: name='com.ehsanabbasi.persianenglishtts'" /tmp/apk-badging.txt
+          grep -F "sdkVersion:'26'" /tmp/apk-badging.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
           unzip -l "$APK" | grep -F "assets/moss_tts_onnx/MOSS-TTS-Nano-100M-ONNX/tokenizer.model"
           unzip -l "$APK" | grep -F "assets/moss_tts_onnx/MOSS-Audio-Tokenizer-Nano-ONNX/moss_audio_tokenizer_decode_full.onnx"
           unzip -l "$APK" | grep -F "assets/moss_tts_onnx/MOSS-Audio-Tokenizer-Nano-ONNX/moss_audio_tokenizer_decode_step.onnx"
