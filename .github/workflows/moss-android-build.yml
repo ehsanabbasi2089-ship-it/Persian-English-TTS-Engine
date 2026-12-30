@@ -1,12 +1,6 @@
 name: MOSS Android Compile Check
 
 on:
-  push:
-    branches:
-      - moss-nano-migration
-    paths:
-      - "android-app/**"
-      - ".github/workflows/moss-android-build.yml"
   workflow_dispatch:
 
 permissions:
