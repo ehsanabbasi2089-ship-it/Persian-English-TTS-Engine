@@ -6,6 +6,9 @@ on:
       - "android-app/**"
       - ".github/workflows/android-apk.yml"
   workflow_dispatch:
+concurrency:
+  group: avakhan-apk-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: write
 jobs:
