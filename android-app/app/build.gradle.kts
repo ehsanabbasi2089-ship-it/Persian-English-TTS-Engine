@@ -6,55 +6,42 @@ plugins {
 android {
     namespace = "com.ehsanabbasi.persianenglishtts"
     compileSdk = 35
-
     defaultConfig {
         applicationId = "com.ehsanabbasi.persianenglishtts"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
+        versionCode = providers.gradleProperty("avakhanVersionCode").orElse("8").get().toInt()
         versionName = "0.4.1"
-        ndk {
-            abiFilters += listOf("arm64-v8a")
-        }
+        ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
-            cmake {
-                arguments += listOf("-DSPM_ENABLE_SHARED=OFF", "-DSPM_BUILD_TEST=OFF")
-            }
+            cmake { arguments += listOf("-DSPM_ENABLE_SHARED=OFF", "-DSPM_BUILD_TEST=OFF") }
         }
     }
-
     buildTypes {
         getByName("release") {
-            // Use the standard debug certificate so the APK is directly installable.
+            // Temporary CI debug signing; a persistent keystore is required for seamless upgrades.
             signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
             version = "3.22.1"
         }
     }
-
     packaging {
         jniLibs { useLegacyPackaging = true }
         resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     }
 }
-
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
