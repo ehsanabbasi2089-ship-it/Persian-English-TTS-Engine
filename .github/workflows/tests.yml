@@ -1,7 +1,11 @@
 name: tests
 on:
   push:
+    branches: [moss-nano-migration]
   pull_request:
+concurrency:
+  group: avakhan-tests-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
