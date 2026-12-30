@@ -3,8 +3,26 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val avakhanKeystorePath = providers.environmentVariable("AVAKHAN_KEYSTORE_PATH").orNull
+val avakhanKeystorePassword = providers.environmentVariable("AVAKHAN_KEYSTORE_PASSWORD").orNull
+val avakhanKeyAlias = providers.environmentVariable("AVAKHAN_KEY_ALIAS").orNull
+val avakhanKeyPassword = providers.environmentVariable("AVAKHAN_KEY_PASSWORD").orNull
+val hasAvakhanReleaseKey = listOf(
+    avakhanKeystorePath, avakhanKeystorePassword, avakhanKeyAlias, avakhanKeyPassword
+).all { !it.isNullOrBlank() }
+
 android {
     namespace = "com.ehsanabbasi.persianenglishtts"
+    signingConfigs {
+        create("avakhanRelease") {
+            if (hasAvakhanReleaseKey) {
+                storeFile = file(avakhanKeystorePath!!)
+                storePassword = avakhanKeystorePassword
+                keyAlias = avakhanKeyAlias
+                keyPassword = avakhanKeyPassword
+            }
+        }
+    }
     compileSdk = 35
     defaultConfig {
         applicationId = "com.ehsanabbasi.persianenglishtts"
@@ -19,8 +37,12 @@ android {
     }
     buildTypes {
         getByName("release") {
-            // Temporary CI debug signing; a persistent keystore is required for seamless upgrades.
-            signingConfig = signingConfigs.getByName("debug")
+            // Prefer a persistent CI keystore. Debug signing is only a fallback for first-time testing.
+            signingConfig = if (hasAvakhanReleaseKey) {
+                signingConfigs.getByName("avakhanRelease")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
