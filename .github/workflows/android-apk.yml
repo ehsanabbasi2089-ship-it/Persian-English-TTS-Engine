@@ -58,6 +58,23 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
+      - name: Configure persistent release signing
+        env:
+          AVAKHAN_KEYSTORE_BASE64: ${{ secrets.AVAKHAN_KEYSTORE_BASE64 }}
+          AVAKHAN_KEYSTORE_PASSWORD: ${{ secrets.AVAKHAN_KEYSTORE_PASSWORD }}
+          AVAKHAN_KEY_ALIAS: ${{ secrets.AVAKHAN_KEY_ALIAS }}
+          AVAKHAN_KEY_PASSWORD: ${{ secrets.AVAKHAN_KEY_PASSWORD }}
+        run: |
+          if [ -n "$AVAKHAN_KEYSTORE_BASE64" ] && [ -n "$AVAKHAN_KEYSTORE_PASSWORD" ] && [ -n "$AVAKHAN_KEY_ALIAS" ] && [ -n "$AVAKHAN_KEY_PASSWORD" ]; then
+            echo "$AVAKHAN_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/avakhan-release.jks"
+            echo "AVAKHAN_KEYSTORE_PATH=$RUNNER_TEMP/avakhan-release.jks" >> "$GITHUB_ENV"
+            echo "AVAKHAN_KEYSTORE_PASSWORD=$AVAKHAN_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "AVAKHAN_KEY_ALIAS=$AVAKHAN_KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "AVAKHAN_KEY_PASSWORD=$AVAKHAN_KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "Persistent release signing is configured."
+          else
+            echo "::warning::Persistent release signing secrets are not configured. This APK will use the temporary debug key and cannot reliably update an installation signed by a different key."
+          fi
       - name: Build optimized signed APK
         run: gradle -p android-app :app:assembleRelease --no-daemon -PavakhanVersionCode="$GITHUB_RUN_NUMBER"
       - name: Verify APK package, signature, models and native libraries
